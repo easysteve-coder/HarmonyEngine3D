@@ -142,4 +142,42 @@ enum RuntimeMapImportStore {
             return nil
         }
     }
+
+    enum ImportError: Error, Equatable {
+        case noImportDirectory
+        case notJSON
+        case invalid(String)
+    }
+
+    /// Kopiert eine gewählte HarmonyMap in den Importordner (Menü „Karte
+    /// importieren…“). Prüft vorher Decode und Validierung; überschreibt nie
+    /// — bei gleichem Namen „name 2.json“ usw. Rückgabe: stabiler Dateiname.
+    static func importMap(from source: URL, into directory: URL? = nil,
+                          fileManager: FileManager = .default) -> Result<String, ImportError> {
+        guard source.pathExtension.lowercased() == "json" else { return .failure(.notJSON) }
+        do {
+            let map = try HarmonyMapCodec.decode(from: source)
+            let result = HarmonyMapValidator.validate(map)
+            guard result.isAcceptable else {
+                return .failure(.invalid(result.errors.first?.message ?? "unbekannter Validierungsfehler"))
+            }
+        } catch {
+            return .failure(.invalid("\(error)"))
+        }
+        guard let dir = directory ?? ensureImportDirectoryExists(fileManager: fileManager) else {
+            return .failure(.noImportDirectory)
+        }
+        let base = source.deletingPathExtension().lastPathComponent
+        var name = base + ".json"
+        var n = 2
+        while fileManager.fileExists(atPath: dir.appendingPathComponent(name).path) {
+            name = "\(base) \(n).json"; n += 1
+        }
+        do {
+            try fileManager.copyItem(at: source, to: dir.appendingPathComponent(name))
+        } catch {
+            return .failure(.invalid("\(error)"))
+        }
+        return .success(name)
+    }
 }

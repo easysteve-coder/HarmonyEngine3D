@@ -35,3 +35,13 @@ enum AppLanguage: String, CaseIterable, Hashable {
     /// Locale-Identifier für Locale(identifier:) und UserDefaults.
     var localeIdentifier: String { rawValue }
 }
+
+extension AppLanguage {
+    /// Lokalisierter Text in der gewählten App-Sprache — für Stellen ohne
+    /// SwiftUI-Locale-Umgebung (Menüleiste, AppKit-Dialoge).
+    static func text(_ key: String) -> String {
+        let lang = UserDefaults.standard.string(forKey: "he3d.ui.language") ?? AppLanguage.german.rawValue
+        let bundle = Bundle.module.path(forResource: lang, ofType: "lproj").flatMap(Bundle.init(path:)) ?? Bundle.module
+        return bundle.localizedString(forKey: key, value: key, table: nil)
+    }
+}

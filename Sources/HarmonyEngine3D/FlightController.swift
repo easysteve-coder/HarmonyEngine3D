@@ -46,8 +46,9 @@ final class FlightController: ObservableObject {
     // Wird vom App Layer nach dem Init gesetzt (AppModel.init).
     // FlightController kennt keine konkreten Input-Klassen mehr – nur dieses Protokoll.
     //
-    // Bewusste Restkopplung: processSensors() greift weiterhin direkt auf
-    // GamepadController.shared zu (Sensor-Telemetrie → MIDI CC, nicht Flug-Input).
+    // Bewusste Restkopplung: processSensors() liest die Sensor-Kopie von
+    // GamepadController.shared (nur HUD; die Sensor-CCs sendet seit R8-0a
+    // allein der Motion-Handler des Controllers).
     var inputProvider: (any InputProvider)?
 
     // ── Physik ────────────────────────────────────────────────────────────
@@ -150,58 +151,35 @@ final class FlightController: ObservableObject {
     private var pendingMouseDeltaY: Float = 0
     private let mouseLock = NSLock()
 
-    // ── Config-Snapshots: Main-Thread-Combine statt Render-Thread-Live-Reads ──
-    // Runde 025 / E-05. Ein Combine-Sink (subscribeToConfigChanges(),
-    // abonniert in init(), läuft auf dem Main Thread) baut bei jeder
-    // AppSettings.shared.flight/.midi-Änderung einen frischen Snapshot und
-    // hält ihn hier gelockt vor. buildInputSnapshot()/processSensors() lesen
-    // ausschließlich snapshotConfig() statt AppSettings.shared live vom
-    // Render-Thread zu lesen.
-    private var latestFlightConfig = FlightConfigSnapshot.current()
-    private var latestMidiConfig   = MidiRuntimeConfigSnapshot.current()
+    // ── Config: dieselbe Einstellungskopie wie die Szene (R8-0a) ─────────
+    // update(...) bekommt die Frame-Kopie der Szene übergeben; Flug und
+    // Szene sehen damit im selben Frame denselben Stand. Die früheren
+    // eigenen Combine-Abos lasen im willSet und lagen dadurch eine Änderung
+    // hinter dem echten Wert (Codex-Befund 21.11.2026). Für Tests bleibt ein
+    // gelockter Override.
+    private var testConfigOverride: (flight: FlightConfigSnapshot, midi: MidiRuntimeConfigSnapshot)?
     private let configLock = NSLock()
-    private var settingsCancellables = Set<AnyCancellable>()
 
     // MARK: – Init / Deinit
 
     init() {
         startMonitoring()
         _ = GamepadController.shared
-        subscribeToConfigChanges()
     }
 
     deinit { stopMonitoring() }
 
     // MARK: – Config-Snapshots
 
-    private func subscribeToConfigChanges() {
-        AppSettings.shared.$flight
-            .sink { [weak self] _ in
-                guard let self else { return }
-                let snapshot = FlightConfigSnapshot.current()
-                self.configLock.lock()
-                self.latestFlightConfig = snapshot
-                self.configLock.unlock()
-            }
-            .store(in: &settingsCancellables)
-
-        AppSettings.shared.$midi
-            .sink { [weak self] _ in
-                guard let self else { return }
-                let snapshot = MidiRuntimeConfigSnapshot.current()
-                self.configLock.lock()
-                self.latestMidiConfig = snapshot
-                self.configLock.unlock()
-            }
-            .store(in: &settingsCancellables)
-    }
-
-    /// Thread-sicherer Snapshot der zuletzt vom Main-Thread-Sink gebauten
-    /// Config-Werte (Runde 025 / E-05).
-    private func snapshotConfig() -> (flight: FlightConfigSnapshot, midi: MidiRuntimeConfigSnapshot) {
+    /// Config für diesen Frame: Test-Override, sonst die übergebene
+    /// Frame-Kopie, sonst (Aufruf ohne Kopie) die zuletzt veröffentlichte.
+    private func snapshotConfig(_ settings: SettingsSnapshot?) -> (flight: FlightConfigSnapshot, midi: MidiRuntimeConfigSnapshot) {
         configLock.lock()
-        defer { configLock.unlock() }
-        return (latestFlightConfig, latestMidiConfig)
+        let override = testConfigOverride
+        configLock.unlock()
+        if let override { return override }
+        let frame = settings ?? AppSettings.shared.currentSnapshot()
+        return (FlightConfigSnapshot(frame.flight), MidiRuntimeConfigSnapshot(frame.midi))
     }
 
     /// Testseam (Runde 025 / E-05, Scope C): injiziert einen deterministischen
@@ -210,8 +188,7 @@ final class FlightController: ObservableObject {
     /// verwenden, nicht live AppSettings.shared lesen.
     func setConfigForTesting(flight: FlightConfigSnapshot, midi: MidiRuntimeConfigSnapshot) {
         configLock.lock()
-        latestFlightConfig = flight
-        latestMidiConfig   = midi
+        testConfigOverride = (flight, midi)
         configLock.unlock()
     }
 
@@ -325,6 +302,30 @@ final class FlightController: ObservableObject {
         return result
     }
 
+    // MARK: – Weltwechsel (R8-UI-3)
+
+    /// HUD-Generation: ein vom Render-Thread eingereihter HUD-Snapshot der
+    /// alten Welt wird nach einem Wechsel verworfen.
+    private let hudGeneration = LockedValue(0)
+
+    /// Neue Welt (Main, zwischen `retire` der alten Szene und dem ersten Frame
+    /// der neuen — kein Render-Thread schreibt dann `state`): Startzustand,
+    /// Maus-Rest verworfen, Welt-Anzeigen geleert.
+    func resetForNewWorld() {
+        precondition(Thread.isMainThread)
+        hudGeneration.mutate { $0 += 1 }
+        state = FlightState()
+        _ = consumeMouseDelta()
+        currentSpeed = 0
+        autopilotNextChord = ""
+        soundingChordName = ""
+        mappingChord = nil
+        ch0Active = false; ch1Active = false; ch2Active = false; ch3Active = false
+        approachChordLabel = ""; approachChordProx = 0
+        approachBassLabel = "";  approachBassProx = 0
+        approachMelodyProx = 0
+    }
+
     // MARK: – Camera-Reset
 
     /// Setzt Position/Velocity/Orientierung zurück (Netzwerk-/World-Wechsel).
@@ -349,13 +350,16 @@ final class FlightController: ObservableObject {
                 autopilotTarget: simd_float3?,
                 harmonicMagnetInfluence: HarmonicMagnetInfluence?,
                 magnetTarget: simd_float3?,
-                autopilotNextChordName: String) {
+                autopilotNextChordName: String,
+                settings: SettingsSnapshot? = nil) {
         guard dt > 0 else { return }
 
+        let config = snapshotConfig(settings)
         let snapshot = buildInputSnapshot(
             autopilotTarget: autopilotTarget,
             harmonicMagnetInfluence: harmonicMagnetInfluence,
-            magnetTarget: magnetTarget
+            magnetTarget: magnetTarget,
+            flightConfig: config.flight
         )
 
         physics = FlightPhysics(
@@ -375,7 +379,7 @@ final class FlightController: ObservableObject {
         let hasPilotTranslationInput = input.forward != 0 || input.strafe != 0 || input.vertical != 0
         applyMagneticForce(dt: dt, snapshot: snapshot, hasPilotTranslationInput: hasPilotTranslationInput)
 
-        let sensors = processSensors()
+        let sensors = processSensors(midiConfig: config.midi)
         let hud = FlightHUDSnapshot(
             currentSpeed:       simd_length(state.velocity),
             autopilotNextChord: autopilotNextChordName,
@@ -384,7 +388,11 @@ final class FlightController: ObservableObject {
             motionAvail:        sensors.motionAvail,
             rotationMag:        sensors.rotationMag
         )
-        DispatchQueue.main.async { self.applyHUDSnapshot(hud) }
+        let generation = hudGeneration.get()
+        DispatchQueue.main.async {
+            guard self.hudGeneration.get() == generation else { return }   // alte Welt
+            self.applyHUDSnapshot(hud)
+        }
     }
 
     /// Wendet einen HUD-Snapshot in einem einzigen Schritt an (Main Thread,
@@ -403,7 +411,8 @@ final class FlightController: ObservableObject {
 
     private func buildInputSnapshot(autopilotTarget: simd_float3?,
                                      harmonicMagnetInfluence: HarmonicMagnetInfluence?,
-                                     magnetTarget: simd_float3?) -> FlightInputSnapshot {
+                                     magnetTarget: simd_float3?,
+                                     flightConfig: FlightConfigSnapshot) -> FlightInputSnapshot {
         let keys       = snapshotKeysDown()
         let mouseDelta = consumeMouseDelta()
         let ip         = inputProvider   // nil → kein Gamepad/Touch verbunden
@@ -420,16 +429,17 @@ final class FlightController: ObservableObject {
         snapshot.mouseDeltaX = mouseDelta.dx
         snapshot.mouseDeltaY = mouseDelta.dy
 
-        snapshot.gamepadThrustFwd = ip?.thrustFwd ?? 0
-        snapshot.gamepadThrustBwd = ip?.thrustBwd ?? 0
-        snapshot.gamepadLookX     = ip?.lookX     ?? 0
-        snapshot.gamepadLookY     = ip?.lookY     ?? 0
-        snapshot.gamepadBraking   = ip?.braking    ?? false
+        let pad = ip?.flightInput() ?? FlightStickInput()   // eine Kopie pro Frame (R8-0a)
+        snapshot.gamepadThrustFwd = pad.thrustFwd
+        snapshot.gamepadThrustBwd = pad.thrustBwd
+        snapshot.gamepadLookX     = pad.lookX
+        snapshot.gamepadLookY     = pad.lookY
+        snapshot.gamepadBraking   = pad.braking
 
         snapshot.autopilotTarget         = autopilotTarget
         snapshot.harmonicMagnetInfluence = harmonicMagnetInfluence
         snapshot.magnetTarget            = magnetTarget
-        snapshot.config                  = snapshotConfig().flight
+        snapshot.config                  = flightConfig
 
         return snapshot
     }
@@ -574,42 +584,23 @@ final class FlightController: ObservableObject {
         state.velocity += forceDir * forceMag * dt
     }
 
-    // MARK: – Sensoren → MIDI CC + HUD
+    // MARK: – Sensoren → HUD
 
-    /// gyroRoll/gyroPitch sind nil, wenn motionGravity diesen Frame nicht verfügbar
-    /// ist (siehe FlightHUDSnapshot-Doku) – MIDI-CC-Versand bleibt unverändert ein
-    /// Seiteneffekt dieser Methode, nur die HUD-Werte werden jetzt zurückgegeben
-    /// statt einzeln dispatcht (Runde 024 / E-04, Scope C). Liest seit Runde 025 /
-    /// E-05 den gelockten MidiRuntimeConfigSnapshot statt AppSettings.shared live
-    /// vom Render-Thread.
-    private func processSensors() -> (gyroRoll: Float?, gyroPitch: Float?, motionAvail: Bool, rotationMag: Float) {
-        let gp = GamepadController.shared
-        let midiConfig = snapshotConfig().midi
+    /// HUD-Werte der Bewegungssensoren für diesen Frame. Seit R8-0a nur noch
+    /// Anzeige: die Sensor-CCs sendet allein der Motion-Handler im
+    /// GamepadController (vorher zwei Produzenten mit demselben CC, einer davon
+    /// pro Frame ungedrosselt — Codex-Befund 21.11.2026). Gelesen wird die
+    /// gelockte Sensor-Kopie, nie `GCController`/`GCMotion` vom Render-Thread.
+    private func processSensors(midiConfig: MidiRuntimeConfigSnapshot) -> (gyroRoll: Float?, gyroPitch: Float?, motionAvail: Bool, rotationMag: Float) {
+        let sensor = GamepadController.shared.sensorInput()
         let sens = midiConfig.gyroSensitivity
 
         var gyroRoll:  Float? = nil
         var gyroPitch: Float? = nil
-
-        if let g = gp.motionGravity {
-            let roll  = max(-1.0, min(1.0, g.x * sens))
-            let pitch = max(-1.0, min(1.0, g.y * sens))
-            gyroRoll  = roll
-            gyroPitch = pitch
-            if midiConfig.sensorEnabled && midiConfig.gyroEnabled {
-                let rollCC  = max(0, min(127, Int((roll  + 1.0) / 2.0 * 127.0)))
-                let pitchCC = max(0, min(127, Int((pitch + 1.0) / 2.0 * 127.0)))
-                MIDIManager.shared.sendCC(channel: midiConfig.sensorMidiChannel, cc: midiConfig.gyroRollCC,  value: rollCC)
-                MIDIManager.shared.sendCC(channel: midiConfig.sensorMidiChannel, cc: midiConfig.gyroPitchCC, value: pitchCC)
-            }
+        if let g = sensor.tilt {
+            gyroRoll  = max(-1.0, min(1.0, g.x * sens))
+            gyroPitch = max(-1.0, min(1.0, g.y * sens))
         }
-
-        let motAvail = gp.motionAvailable
-        let rotMag   = gp.motionRotationMagnitude ?? 0
-        if midiConfig.sensorEnabled && midiConfig.rotationEnabled && motAvail {
-            let cc = max(0, min(127, Int(rotMag * 127.0)))
-            MIDIManager.shared.sendCC(channel: midiConfig.sensorMidiChannel, cc: midiConfig.rotationCC, value: cc)
-        }
-
-        return (gyroRoll, gyroPitch, motAvail, rotMag)
+        return (gyroRoll, gyroPitch, sensor.motionAvailable, sensor.rotationMagnitude ?? 0)
     }
 }

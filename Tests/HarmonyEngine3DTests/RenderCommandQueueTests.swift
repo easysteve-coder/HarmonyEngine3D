@@ -53,7 +53,7 @@ final class RenderCommandQueueTests: XCTestCase {
         queue.enqueue(.switchNetwork(network, isCurated: true, filename: "network_harmony_codex"))
 
         let drained = queue.drain()
-        guard case .switchNetwork(let drainedNetwork, let isCurated, let filename) = drained.first else {
+        guard case .switchNetwork(let drainedNetwork, let isCurated, let filename, _) = drained.first else {
             return XCTFail("erwartet .switchNetwork")
         }
         XCTAssertEqual(drainedNetwork.chords.count, 1)

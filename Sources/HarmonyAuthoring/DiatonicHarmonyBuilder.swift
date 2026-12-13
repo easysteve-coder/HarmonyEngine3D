@@ -136,6 +136,12 @@ public enum DiatonicHarmonyBuilder {
         case .maj:  return [0, 4, 7]
         case .min:  return [0, 3, 7]
         case .sus4: return [0, 5, 7]
+        case .aug:   return [0, 4, 8]
+        case .aug7:  return [0, 4, 8, 10]
+        case .sus2:  return [0, 2, 7]
+        case .mMaj7: return [0, 3, 7, 11]
+        case .dim:   return [0, 3, 6]
+        case .add9:  return [0, 4, 7, 14]
         }
     }
 

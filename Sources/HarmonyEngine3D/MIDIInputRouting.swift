@@ -2,46 +2,25 @@ import Foundation
 
 // MARK: – MIDI-Eingang: reine Routing-Schicht (Runde 073 / W-04)
 //
-// Diese Datei ist bewusst CoreMIDI-frei. Dekodierung, Kanal-Politik,
-// Notenbuchfuehrung und die Abbildung auf `AudioOutput` liegen hier und sind
-// ohne Geraetezugriff testbar. Die CoreMIDI-Anbindung (virtuelles Ziel,
-// Eingangsport, Quellenliste, Geraetewechsel) liegt getrennt in
-// `MIDIInputManager.swift`.
+// Diese Datei ist bewusst CoreMIDI-frei. Dekodierung, Kanal-Politik und die
+// Abbildung auf das Notenbuch liegen hier und sind ohne Gerätezugriff
+// testbar. Die CoreMIDI-Anbindung (virtuelles Ziel, Eingangsport,
+// Quellenliste, Gerätewechsel) liegt getrennt in `MIDIInputManager.swift`.
 //
-// ── Der Thread-Vertrag, der diese Runde traegt ────────────────────────────────
+// ── Thread-Vertrag ────────────────────────────────────────────────────────────
 //
-// `NoteEventQueue` ist ein SPSC-Ringpuffer: genau EIN Thread darf `push()`
-// aufrufen (siehe NoteEventQueue.swift; der Vertrag stammt aus F-02, wo er
-// verletzt war). Eingehaltet wird er heute allein durch
-// `AudioEngine.commandQueue` — eine serielle DispatchQueue, ueber die
-// ausnahmslos alle vier `AudioOutput`-Methoden und `SynthNode.updateParams()`
-// laufen.
+// MIDI-Callbacks kommen von einem CoreMIDI-eigenen Thread. Der Router bucht
+// ausschließlich im gemeinsamen `NoteLedger` (R8-0b), mit dem Eingangsweg als
+// Quelle; das Notenbuch ruft den `AudioOutput` unter seinem Lock. Bei
+// `AudioEngine` reiht dieser Aufruf nur in `commandQueue` ein — erst deren
+// Worker schreibt in die `NoteEventQueue` (SPSC-Vertrag unverändert). Der
+// CoreMIDI-Thread ist damit kein Producer der Queue.
 //
-// MIDI-Callbacks kommen von einem CoreMIDI-eigenen Thread und waeren damit ein
-// NEUER Producer — wenn sie in die Queue schreiben wuerden. Sie tun es nicht:
-// `MIDIInputRouter` ruft ausschliesslich das `AudioOutput`-Protokoll auf, also
-// exakt denselben Weg wie HarmonyScene, GamepadController und der Main Thread.
-// `AudioEngine.noteOn/noteOff/allNotesOff` legen den Aufruf selbst auf
-// `commandQueue`; erst deren Worker-Thread ruft `push()`. Der CoreMIDI-Thread
-// ist deshalb kein Producer der NoteEventQueue, sondern nur ein weiterer
-// Einreicher an derselben Serialisierungsgrenze. Am SPSC-Vertrag und an der
-// Queue selbst aendert W-04 nichts.
-//
-// Der eigene Zustand dieser Schicht (Notenbuch, CC-Register) wird dagegen
-// wirklich von mehreren Threads beruehrt — CoreMIDI-Thread beim Empfang, Main
-// Thread bei Quellenwechsel/Panic — und ist deshalb hier lokal per `NSLock`
-// geschuetzt. Das ist zulaessig, weil diese Schicht nicht im
-// Audio-Render-Thread laeuft. Der Render-Thread (Consumer in
-// `SynthNode.prepare()`) bleibt unveraendert lock-, dispatch- und
-// allokationsfrei.
-//
-// ── Allokationen im MIDI-Callback ────────────────────────────────────────────
-//
-// Das Notenbuch ist ein `Set`, das CC-Register ein `Dictionary`; beide
-// allozieren beim Wachsen. Das ist im MIDI-Callback vertretbar (er ist nicht
-// der Audio-Render-Thread), waere im Renderpfad verboten. Die Trennlinie
-// verlaeuft an `AudioOutput`: alles hier ist Steuerpfad, alles hinter der
-// NoteEventQueue ist Renderpfad.
+// Eigener Zustand dieser Schicht: Sperre des Quellwegs (Router-Lock) und das
+// CC-Register (eigenes Lock). Beide werden vom CoreMIDI-Thread und vom Main
+// Thread berührt. Locks und Allokationen (Dictionary im Notenbuch und im
+// CC-Register) sind hier zulässig, weil diese Schicht nicht im
+// Audio-Render-Thread läuft; die Trennlinie verläuft an `AudioOutput`.
 
 // MARK: – Endpunkt-Namen
 
@@ -219,6 +198,14 @@ enum MIDIInputDecoder {
     /// UMP-Message-Type 0x2: MIDI 1.0 Channel Voice, genau ein 32-Bit-Wort.
     private static let channelVoiceMessageType: UInt32 = 0x2
 
+    /// UMP-Typ 0x1 (System): Echtzeit-Status 0xF8 Clock, 0xFA Start, 0xFB
+    /// Continue, 0xFC Stopp (R8-2); sonst nil.
+    static func systemRealtime(fromWord word: UInt32) -> UInt8? {
+        guard word >> 28 == 0x1 else { return nil }
+        let status = UInt8((word >> 16) & 0xFF)
+        return [0xF8, 0xFA, 0xFB, 0xFC].contains(status) ? status : nil
+    }
+
     /// Dekodiert ein einzelnes UMP-Wort.
     ///
     /// Wortaufbau (Message Type 2):
@@ -273,50 +260,6 @@ enum MIDIInputDecoder {
             // Bend: bewusst nicht Teil von W-04.
             return nil
         }
-    }
-}
-
-// MARK: – Notenbuch
-
-/// Buchfuehrung ueber extern gestartete Noten. Reiner Wertetyp, damit die
-/// On-Off-Symmetrie ohne Geraet und ohne Threading testbar ist; die
-/// Thread-Sicherheit liegt beim Halter (`MIDIInputRouter`).
-struct MIDIInputNoteBook: Equatable {
-
-    struct Key: Hashable {
-        let channel: Int    // App-Kanal 0-3
-        let note:    UInt8
-    }
-
-    private(set) var activeNotes: Set<Key> = []
-
-    var isEmpty: Bool { activeNotes.isEmpty }
-    var count:   Int  { activeNotes.count }
-
-    mutating func noteOn(channel: Int, note: UInt8) {
-        activeNotes.insert(Key(channel: channel, note: note))
-    }
-
-    /// - Returns: `true`, wenn die Note wirklich als aktiv gefuehrt wurde.
-    ///   Ein Note-Off ohne passendes Note-On wird trotzdem durchgereicht (der
-    ///   Synth ignoriert es), zaehlt hier aber nicht als Buchung.
-    @discardableResult
-    mutating func noteOff(channel: Int, note: UInt8) -> Bool {
-        activeNotes.remove(Key(channel: channel, note: note)) != nil
-    }
-
-    /// Entfernt und liefert alle Noten eines App-Kanals.
-    mutating func removeAll(channel: Int) -> [Key] {
-        let removed = activeNotes.filter { $0.channel == channel }
-        activeNotes.subtract(removed)
-        return Array(removed)
-    }
-
-    /// Entfernt und liefert alle Noten.
-    mutating func removeAll() -> [Key] {
-        let removed = Array(activeNotes)
-        activeNotes.removeAll(keepingCapacity: true)
-        return removed
     }
 }
 
@@ -392,82 +335,70 @@ final class MIDIControlChangeRegistry {
 
 // MARK: – Router
 
-/// Uebersetzt dekodierte Eingangsnachrichten in `AudioOutput`-Aufrufe und haelt
-/// dabei die On-Off-Symmetrie fuer extern gestartete Noten.
+/// Übersetzt dekodierte Eingangsnachrichten in Buchungen im gemeinsamen
+/// Notenbuch (`NoteLedger`, R8-0b). Besitzer ist der Eingangsweg plus der
+/// ursprüngliche MIDI-Kanal (Spur): CH 1/60 und CH 10/60 landen beide auf
+/// App-CH0/60, ein Off oder All-Notes-Off auf CH 10 lässt CH 1/60 stehen. Das
+/// Notenbuch ist die einzige Buchführung; der Router hält nur, welcher Weg
+/// gerade gilt.
 ///
-/// Der Router kennt weder CoreMIDI noch AVFoundation und ist deshalb mit einem
-/// Test-Output vollstaendig pruefbar.
+/// Gültigkeit der Wege — jeder Weg hat genau eine gültige Marke (0 = zu):
+///   - Virtuelles Ziel: neue Marke bei jedem Öffnen (Eingang eingeschaltet).
+///     Der Manager übernimmt sie beim Eintritt in den Callback
+///     (`currentToken(for:)`); ein Callback, der vor Schließen und
+///     Wiederöffnen begann, trägt die alte Marke.
+///   - Fremdquelle: Marke je Verbindung, als RefCon durch CoreMIDI gereicht;
+///     ein verspäteter Callback einer abgelösten Verbindung trägt die alte.
+/// Nachrichten mit ungültiger Marke werden verworfen — Noten, Offs und
+/// Control Changes gleichermaßen. Schließen löst alle Noten des Wegs; ein
+/// verspätetes Off träfe sonst die Note eines Nachfolgers, ein verspäteter CC
+/// bewegte ein Makro.
 ///
-/// Zielsenke ist bewusst der aktive `AudioOutput` — derselbe, den das Spiel
-/// selbst bedient. Bei `outputMode == .internalAudio` spielt der Eingang den
-/// internen Synth; bei `.midi` geht er als MIDI-Thru an den virtuellen Ausgang.
-/// Kein Sonderweg, keine zweite Serialisierungsgrenze.
+/// Der Router kennt weder CoreMIDI noch AVFoundation und ist mit einem
+/// Test-Output hinter einem `NoteLedger` vollständig prüfbar.
 final class MIDIInputRouter {
 
-    private weak var output: (any AudioOutput)?
+    /// Verbindungsmarke der Fremdquelle (≠ 0; 0 bedeutet „keine“).
+    typealias ConnectionToken = UInt32
 
-    // ── Ein Lock, das Buchung UND Ausgabe umschliesst ────────────────────────
+    private let ledger: NoteLedger
+
+    // ── Ein Lock um Gültigkeitsprüfung UND Buchung ───────────────────────────
     //
-    // Die Buchfuehrung und der zugehoerige `AudioOutput`-Aufruf liegen
-    // ausdruecklich INNERHALB derselben kritischen Sektion. Waeren sie
-    // getrennt — Buchung unter Lock, Ausgabe danach —, koennten sich
-    // CoreMIDI-Thread und Main Thread so verschraenken, dass die Reihenfolge
-    // kippt:
+    // Schließen eines Wegs (Lösen seiner Noten) und das Buchen einer
+    // eintreffenden Nachricht schließen sich aus: sonst könnte ein Note-On
+    // nach der Prüfung, aber nach dem Lösen buchen und für immer klingen.
     //
-    //   CoreMIDI: bucht Note 60, gibt das Lock frei
-    //   Main:     raeumt das Buch (findet 60), sendet noteOff(60)
-    //   CoreMIDI: sendet erst jetzt noteOn(60)
-    //
-    // Beide reichen in dieser Reihenfolge bei `AudioEngine.commandQueue` ein,
-    // die Queue behaelt sie — das Off kaeme vor dem On an und die Note haenge
-    // fuer immer. Genau der Fehler, den dieser Pfad verhindern soll. Mit
-    // Buchung und Ausgabe unter einem Lock sind je Note nur noch zwei
-    // Reihenfolgen moeglich, und beide sind korrekt.
-    //
-    // Kein Deadlock-Risiko: die aufgerufenen `AudioOutput`-Methoden rufen
-    // nicht in den Router zurueck. `AudioEngine` macht ein `dbg()` plus
-    // `commandQueue.async` (beschraenktes Einreihen, kein Warten),
-    // `MIDIManager` ein `MIDIReceived`. Das Registrieren von Control Changes
-    // laeuft bewusst ausserhalb dieses Locks, damit die beiden Locks nie
-    // geschachtelt werden.
+    // Lock-Reihenfolge: dieses Lock → `NoteLedger.lock` → Ausgang, und für
+    // Control Changes dieses Lock → Registry-Lock (der Beobachter läuft nach
+    // dem Registry-Lock, noch unter diesem; der Makro-Coalescer nimmt nur sein
+    // eigenes Lock und ruft nie zurück). Kein Weg führt zurück in den Router.
+    // CoreMIDI-Trennen geschieht außerhalb aller Locks (`MIDIInputManager`).
     private let lock = NSLock()
 
-    // ── Getrennte Buchfuehrung je Eingangsweg ───────────────────────────────
-    //
-    // Ein gemeinsames Buch waere auch ohne Race falsch: das Abziehen eines
-    // Keyboards wuerde die Noten beenden, die eine DAW ueber das virtuelle
-    // Ziel gerade haelt. Die beiden Wege haben unterschiedliche Lebensdauern
-    // und werden deshalb getrennt gefuehrt.
-    private var destinationBook = MIDIInputNoteBook()
-    private var sourceBook      = MIDIInputNoteBook()
-
-    /// Gesperrter Weg: `noteOn` wird verworfen, bevor es klingt. Wird beim
-    /// Trennen einer externen Quelle gesetzt — siehe `releaseNotes(on:sealing:)`.
-    private var isSourcePathSealed = false
+    private var virtualToken:  ConnectionToken = 1   // beim Start offen
+    private var externalToken: ConnectionToken = 0
+    private var lastVirtualToken: ConnectionToken = 1
 
     let controlChanges = MIDIControlChangeRegistry()
 
-    /// Zaehlt verworfene Nachrichten, solange kein Output haengt — sichtbar
-    /// statt still (dieselbe Haltung wie `NoteEventQueue.droppedEventCount`).
+    /// Zählt Nachrichten, die an einem geschlossenen Weg oder mit abgelöster
+    /// Marke verworfen wurden.
     private var droppedMessages: Int = 0
 
-    init(output: (any AudioOutput)?) {
-        self.output = output
+    init(ledger: NoteLedger) {
+        self.ledger = ledger
     }
 
     // MARK: – Zustand
 
-    /// Anzahl aktuell als klingend gefuehrter externer Noten, ueber beide Wege.
+    /// Anzahl aktuell gehaltener externer Tasten, über beide Wege.
     var activeExternalNoteCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return destinationBook.count + sourceBook.count
+        ledger.count(source: .midiVirtualDestination) + ledger.count(source: .midiExternalSource)
     }
 
     func activeExternalNoteCount(on path: MIDIInputPath) -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return book(on: path).count
+        ledger.count(source: path.noteSource)
     }
 
     var droppedMessageCount: Int {
@@ -476,152 +407,141 @@ final class MIDIInputRouter {
         return droppedMessages
     }
 
-    var isExternalSourcePathSealed: Bool {
+    var currentExternalToken: ConnectionToken {
         lock.lock()
         defer { lock.unlock() }
-        return isSourcePathSealed
+        return externalToken
+    }
+
+    var isVirtualDestinationAccepting: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return virtualToken != 0
+    }
+
+    /// Gültige Marke eines Wegs (0 = geschlossen). Der Manager liest sie für
+    /// das virtuelle Ziel beim Eintritt in den Callback.
+    func currentToken(for path: MIDIInputPath) -> ConnectionToken {
+        lock.lock()
+        defer { lock.unlock() }
+        switch path {
+        case .virtualDestination: return virtualToken
+        case .externalSource:     return externalToken
+        }
     }
 
     // MARK: – Empfang
 
     /// Verarbeitet eine Nachricht. Aufruf erfolgt real vom CoreMIDI-Thread.
-    func handle(_ message: MIDIInputMessage, from path: MIDIInputPath) {
-        // Control Changes beruehren keine Note und kein Buch — bewusst vor dem
-        // Lock, damit Router- und Registry-Lock nie geschachtelt werden.
-        if case let .controlChange(channel, controller, value) = message {
-            controlChanges.record(MIDIInputControlChange(channel: channel,
-                                                         controller: controller,
-                                                         value: value))
-            return
-        }
-
+    /// - Parameter token: Marke des Wegs beim Eintritt in den Callback
+    ///   (Fremdquelle: RefCon; virtuelles Ziel: `currentToken(for:)`).
+    func handle(_ message: MIDIInputMessage, from path: MIDIInputPath,
+                token: ConnectionToken) {
         lock.lock()
         defer { lock.unlock() }
 
-        guard let output else {
+        guard isValid(path, token: token) else {
             droppedMessages += 1
             return
         }
 
         switch message {
         case let .noteOn(channel, note, velocity):
-            // Gesperrter Weg: die Note wird verworfen, BEVOR sie klingt. Damit
-            // kann kein noteOn mehr nach dem Aufraeumen durchrutschen und
-            // haengen bleiben.
-            guard !isSealed(path) else {
-                droppedMessages += 1
-                return
-            }
-            withBook(on: path) { $0.noteOn(channel: MIDIInputChannelPolicy.appChannel(forInputChannel: channel),
-                                           note: note) }
-            output.noteOn(channel: MIDIInputChannelPolicy.appChannel(forInputChannel: channel),
-                          note: note,
-                          velocity: velocity)
+            ledger.noteOn(owner(path, channel),
+                          channel: MIDIInputChannelPolicy.appChannel(forInputChannel: channel),
+                          note: note, velocity: velocity)
 
         case let .noteOff(channel, note):
-            let appChannel = MIDIInputChannelPolicy.appChannel(forInputChannel: channel)
-            _ = withBook(on: path) { $0.noteOff(channel: appChannel, note: note) }
-            // Auch ohne passende Buchung und auch bei gesperrtem Weg
-            // durchreichen: ein Off darf nie geschluckt werden.
-            output.noteOff(channel: appChannel, note: note)
+            ledger.noteOff(owner(path, channel),
+                           channel: MIDIInputChannelPolicy.appChannel(forInputChannel: channel),
+                           note: note)
 
         case let .allNotesOff(channel):
-            let appChannel = MIDIInputChannelPolicy.appChannel(forInputChannel: channel)
-            withBook(on: path) { _ = $0.removeAll(channel: appChannel) }
-            output.allNotesOff(channel: appChannel)
+            // Gezielte Freigabe nur der Noten dieses Wegs auf diesem
+            // ursprünglichen Kanal (CC 120/123–127). Szene, Gamepad, der andere
+            // Weg und andere Kanäle bleiben unberührt (R8-0b).
+            ledger.releaseAll(owner(path, channel))
 
-        case .controlChange:
-            break   // oben behandelt
+        case let .controlChange(channel, controller, value):
+            // Unter dem Router-Lock: ein CC eines geschlossenen oder
+            // abgelösten Wegs kann nach dem Schließen nichts mehr bewegen.
+            controlChanges.record(MIDIInputControlChange(channel: channel,
+                                                         controller: controller,
+                                                         value: value))
         }
     }
 
-    // MARK: – Anti-Haenger-Pfad
+    // MARK: – Wege öffnen und schließen (Main Thread)
 
-    /// Beendet alle ueber `path` gestarteten Noten einzeln und leert dessen Buch.
+    /// Öffnet die Fremdquelle für genau diese Verbindungsmarke.
+    func openExternalSource(token: ConnectionToken) {
+        precondition(token != 0, "Marke 0 heißt „keine Verbindung“")
+        lock.lock()
+        externalToken = token
+        lock.unlock()
+    }
+
+    /// Schließt den Weg und beendet alle seine Noten einzeln.
     ///
-    /// Quellenwechsel, abgezogenes Kabel, abgeschalteter Eingang. Bewusst
-    /// gezielte `noteOff`-Aufrufe statt `allNotesOff()` — die vom Spiel selbst
-    /// und die ueber den anderen Weg gehaltenen Noten bleiben unberuehrt.
-    ///
-    /// ── Das Lock wird ueber ALLE Note-Offs gehalten — bewusst (Runde 074) ──
-    ///
-    /// Diese Schleife haelt `lock` ueber N `output.noteOff()`-Aufrufe, jeder
-    /// davon ein `commandQueue.async`. Der aufrufende Thread — real der
-    /// CoreMIDI-Thread oder der Main Thread — blockiert solange, und ein
-    /// gleichzeitig eintreffendes MIDI-Ereignis wartet an derselben Tuer.
-    ///
-    /// Das ist der bewusst gewaehlte Tausch, nicht ein uebersehener Fall:
-    ///
-    ///   – Der Preis ist beschraenkt und liegt nicht im Audio-Render-Thread.
-    ///     N ist die Zahl der real gehaltenen externen Noten, praktisch
-    ///     einstellig bis niedrig zweistellig; `commandQueue.async` reiht nur
-    ///     ein und wartet nicht.
-    ///   – Der Gegenwert ist die Invariante des Anti-Haenger-Pfads. Wuerde das
-    ///     Lock zwischen "Buch geleert" und "Note-Offs gesendet" fallen,
-    ///     entstuende genau das dritte Zeitfenster, das dieser Pfad
-    ///     ausschliessen soll: ein `noteOn`, das die Sperre noch nicht sieht,
-    ///     bucht und klingt — und wird von keinem Off mehr erreicht.
-    ///   – Eine haengende Note ist ein Produktfehler, den nur ein Panic
-    ///     beendet. Ein paar Mikrosekunden Blockade auf einem Nicht-Audio-
-    ///     Thread ist keiner. Die Prioritaetenreihenfolge aus `CLAUDE.md`
-    ///     (Korrektheit vor Komfort) entscheidet diesen Fall eindeutig.
-    ///
-    /// - Parameter sealing: sperrt den Weg im selben Atemzug. Der Aufrufer
-    ///   trennt anschliessend die CoreMIDI-Verbindung. Weil Sperren und
-    ///   Aufraeumen unter demselben Lock stehen wie das Buchen, gilt fuer jedes
-    ///   `noteOn` genau eines von beiden: es wurde vollstaendig gebucht UND
-    ///   ausgegeben, bevor gesperrt wurde — dann steht es im Buch und wird hier
-    ///   beendet —, oder es sieht die Sperre und klingt nie. Ein drittes
-    ///   Zeitfenster gibt es nicht.
-    func releaseNotes(on path: MIDIInputPath, sealing: Bool = false) {
+    /// Quellenwechsel, abgezogenes Kabel, abgeschalteter Eingang. Gezielte
+    /// Offs nur für diesen Weg; Noten anderer Besitzer bleiben unberührt, auch
+    /// auf derselben Taste. Schließen und Lösen geschehen unter `lock`; ein
+    /// gleichzeitig eintreffendes Note-On wartet und wird danach verworfen.
+    /// Der Preis — der aufrufende Thread blockiert über N Offs — ist
+    /// beschränkt und liegt nicht im Audio-Render-Thread.
+    func close(_ path: MIDIInputPath) {
         lock.lock()
         defer { lock.unlock() }
+        switch path {
+        case .virtualDestination: virtualToken = 0
+        case .externalSource:     externalToken = 0
+        }
+        ledger.releaseAll(source: path.noteSource)
+    }
 
-        if sealing, path == .externalSource { isSourcePathSealed = true }
+    /// Öffnet das virtuelle Ziel (Eingang eingeschaltet). Ist es schon offen,
+    /// bleibt die Marke; sonst gibt es eine neue.
+    func openVirtualDestination() {
+        lock.lock()
+        defer { lock.unlock() }
+        guard virtualToken == 0 else { return }
+        lastVirtualToken = lastVirtualToken &+ 1
+        if lastVirtualToken == 0 { lastVirtualToken = 1 }
+        virtualToken = lastVirtualToken
+    }
 
-        let released = withBook(on: path) { $0.removeAll() }
-        guard let output else { return }
-        for key in released.sorted(by: { ($0.channel, $0.note) < ($1.channel, $1.note) }) {
-            output.noteOff(channel: key.channel, note: key.note)
+    // MARK: – Intern (immer mit gehaltenem Lock)
+
+    /// Echtzeit-Bytes (R8-2) zustellen, solange die Marke dieses Wegs gilt —
+    /// Prüfung und Zustellung im selben Schnitt wie bei Noten, damit nach
+    /// `close` nichts mehr ankommt. `deliver` darf den Router nicht rufen.
+    func deliverRealtime(_ path: MIDIInputPath, token: ConnectionToken, _ deliver: () -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard isValid(path, token: token) else { droppedMessages += 1; return }
+        deliver()
+    }
+
+    private func isValid(_ path: MIDIInputPath, token: ConnectionToken) -> Bool {
+        switch path {
+        case .virtualDestination: return virtualToken != 0 && token == virtualToken
+        case .externalSource:     return externalToken != 0 && token == externalToken
         }
     }
 
-    /// Gibt einen gesperrten Weg wieder frei — nach erfolgreichem Verbinden
-    /// einer Quelle.
-    func unseal(_ path: MIDIInputPath) {
-        guard path == .externalSource else { return }
-        lock.lock()
-        isSourcePathSealed = false
-        lock.unlock()
+    private func owner(_ path: MIDIInputPath, _ inputChannel: Int) -> NoteOwner {
+        NoteOwner(path.noteSource, lane: UInt8(inputChannel & 0x0F))
     }
+}
 
-    /// Verwirft die Buchfuehrung beider Wege ohne eigene Note-Offs. Fuer den
-    /// Fall, dass ein globales Panic (`AudioOutput.allNotesOff()`) die Noten
-    /// bereits beendet hat — sonst blieben Karteileichen zurueck.
-    func forgetAllExternalNotes() {
-        lock.lock()
-        _ = destinationBook.removeAll()
-        _ = sourceBook.removeAll()
-        lock.unlock()
-    }
-
-    // MARK: – Buchzugriff (immer mit gehaltenem Lock)
-
-    private func isSealed(_ path: MIDIInputPath) -> Bool {
-        path == .externalSource && isSourcePathSealed
-    }
-
-    private func book(on path: MIDIInputPath) -> MIDIInputNoteBook {
-        switch path {
-        case .virtualDestination: return destinationBook
-        case .externalSource:     return sourceBook
-        }
-    }
-
-    private func withBook<R>(on path: MIDIInputPath, _ body: (inout MIDIInputNoteBook) -> R) -> R {
-        switch path {
-        case .virtualDestination: return body(&destinationBook)
-        case .externalSource:     return body(&sourceBook)
+extension MIDIInputPath {
+    /// Quelle im Notenbuch: jeder Eingangsweg hat eigene Lebensdauer (ein
+    /// abgezogenes Keyboard darf die Noten einer DAW am virtuellen Ziel nicht
+    /// beenden).
+    var noteSource: NoteSource {
+        switch self {
+        case .virtualDestination: return .midiVirtualDestination
+        case .externalSource:     return .midiExternalSource
         }
     }
 }

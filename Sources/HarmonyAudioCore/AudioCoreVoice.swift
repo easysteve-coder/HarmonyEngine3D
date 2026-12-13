@@ -147,6 +147,15 @@ public struct AudioCoreVoice: Sendable {
         stage = .release
     }
 
+    /// Sofort still, ohne Ausklang (R8-3d: Quellwechsel hinter geschlossener
+    /// Kanalrampe). Keine Allokation; `configure` setzt beim nächsten On
+    /// alles neu.
+    public mutating func silence() {
+        stage = .idle
+        envelopeValue = 0
+        filterS1 = 0; filterS2 = 0
+    }
+
     // MARK: – Live-Parameter (S-02b)
     //
     // Ergaenzt fuer die Voice-Pool-Migration (`VoicePool` in

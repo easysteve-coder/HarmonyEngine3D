@@ -1,0 +1,614 @@
+{
+  "edges" : [
+    {
+      "directed" : false,
+      "id" : "A7-Am7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin"
+      ],
+      "source" : "A7",
+      "target" : "Am7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "A7->D7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A7",
+      "target" : "D7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "A7->Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A7",
+      "target" : "Dm7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "E7->A7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "E7",
+      "target" : "A7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Em7->A7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Em7",
+      "target" : "A7",
+      "weight" : 0.9
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-C7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Am7",
+      "target" : "C7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Cmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "Am7",
+      "target" : "Cmaj7",
+      "weight" : 0.75
+    },
+    {
+      "directed" : true,
+      "id" : "Am7->D7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Am7",
+      "target" : "D7",
+      "weight" : 0.9
+    },
+    {
+      "directed" : true,
+      "id" : "E7->Am7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "E7",
+      "target" : "Am7",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Am7",
+      "target" : "Fmaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "Bbmaj7->Cmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bbmaj7",
+      "target" : "Cmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bbmaj7-Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bbmaj7",
+      "target" : "Dm7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Bm7b5-Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bm7b5",
+      "target" : "Dm7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "Bm7b5->E7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Bm7b5",
+      "target" : "E7",
+      "weight" : 0.9
+    },
+    {
+      "directed" : false,
+      "id" : "Bm7b5-G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bm7b5",
+      "target" : "G7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "C7->Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "C7",
+      "target" : "Fmaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "G7->C7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G7",
+      "target" : "C7",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Cmaj7-Em7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Cmaj7",
+      "target" : "Em7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "G7->Cmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G7",
+      "target" : "Cmaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "D7-Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin"
+      ],
+      "source" : "D7",
+      "target" : "Dm7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "D7->G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "D7",
+      "target" : "G7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "D7->Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "D7",
+      "target" : "Gmaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Ebmaj7->Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Ebmaj7",
+      "target" : "Dm7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm7-Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "Dm7",
+      "target" : "Fmaj7",
+      "weight" : 0.75
+    },
+    {
+      "directed" : true,
+      "id" : "Dm7->G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Dm7",
+      "target" : "G7",
+      "weight" : 0.9
+    },
+    {
+      "directed" : true,
+      "id" : "E7->Ebmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "E7",
+      "target" : "Ebmaj7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "E7-Em7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin"
+      ],
+      "source" : "E7",
+      "target" : "Em7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "Em7-G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Em7",
+      "target" : "G7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Em7-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "Em7",
+      "target" : "Gmaj7",
+      "weight" : 0.75
+    }
+  ],
+  "id" : "explore-diatonisch",
+  "layers" : [
+    {
+      "id" : "explore",
+      "name" : "Explore",
+      "relationTypes" : [
+        "V-I",
+        "ii-V",
+        "relMajMin",
+        "parallelMajMin",
+        "commonTone",
+        "tritSubst",
+        "curated"
+      ]
+    }
+  ],
+  "name" : "Diatonisch",
+  "nodes" : [
+    {
+      "function" : "ambiguous",
+      "id" : "A7",
+      "midiNotes" : [
+        69,
+        73,
+        76,
+        79
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Am7",
+      "midiNotes" : [
+        69,
+        72,
+        76,
+        79
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "m7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bbmaj7",
+      "midiNotes" : [
+        70,
+        74,
+        77,
+        81
+      ],
+      "root" : 70,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bm7b5",
+      "midiNotes" : [
+        71,
+        74,
+        77,
+        81
+      ],
+      "root" : 71,
+      "tags" : [
+
+      ],
+      "type" : "m7b5"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "C7",
+      "midiNotes" : [
+        60,
+        64,
+        67,
+        70
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Cmaj7",
+      "midiNotes" : [
+        60,
+        64,
+        67,
+        71
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "D7",
+      "midiNotes" : [
+        62,
+        66,
+        69,
+        72
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Dm7",
+      "midiNotes" : [
+        62,
+        65,
+        69,
+        72
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "m7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "E7",
+      "midiNotes" : [
+        64,
+        68,
+        71,
+        74
+      ],
+      "root" : 64,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Ebmaj7",
+      "midiNotes" : [
+        63,
+        67,
+        70,
+        74
+      ],
+      "root" : 63,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Em7",
+      "midiNotes" : [
+        64,
+        67,
+        71,
+        74
+      ],
+      "root" : 64,
+      "tags" : [
+
+      ],
+      "type" : "m7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Fmaj7",
+      "midiNotes" : [
+        65,
+        69,
+        72,
+        76
+      ],
+      "root" : 65,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "G7",
+      "midiNotes" : [
+        67,
+        71,
+        74,
+        77
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Gmaj7",
+      "midiNotes" : [
+        67,
+        71,
+        74,
+        78
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    }
+  ],
+  "schemaVersion" : "1.1"
+}

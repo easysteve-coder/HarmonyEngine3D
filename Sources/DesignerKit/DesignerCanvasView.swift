@@ -133,6 +133,8 @@ struct DesignerCanvasView: View {
                 }
                 .onDisappear {
                     if let m = keyMonitor { NSEvent.removeMonitor(m); keyMonitor = nil }
+                    vm.deactivate()                   // Eingaben/Loop/Layout an der Canvas-Grenze stoppen
+                    MIDIManager.shared.endSession()   // Fenster zu: Clock aus, Noten lösen (R8-1d)
                 }
                 .onChange(of: vm.networkIndex) { idx in vm.load(networkIndex: idx, in: geo.size) }
                 .onChange(of: geo.size) { size in
@@ -1057,10 +1059,11 @@ struct DesignerCanvasView: View {
     private func settingsSection<Content: View>(_ title: String,
                                                 @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            // `.tracking` direkt am Text: auf einer View erst ab macOS 13 (R8-0e).
             Text(title.uppercased())
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.4))
                 .tracking(1.5)
+                .foregroundStyle(.white.opacity(0.4))
             content()
         }
     }
@@ -2012,6 +2015,7 @@ struct DesignerCanvasView: View {
     /// parallelMajMin→ Grünblau    (Modal Interchange, moderat)
     /// commonTone    → Blaugrau    (dezent)
     /// tritSubst     → Violett     (Tritonussubstitution)
+    /// curated       → Hellgrau    (handgesetzte Nachbarschaft, Schema 1.1)
     private func webEdgeColor(_ types: [RelationType]) -> Color {
         guard let primary = types.first else { return .white }
         switch primary {
@@ -2021,6 +2025,7 @@ struct DesignerCanvasView: View {
         case .parallelMajMin: return Color(hue: 0.50, saturation: 0.55, brightness: 0.80)
         case .commonTone:     return Color(hue: 0.60, saturation: 0.40, brightness: 0.70)
         case .tritSubst:      return Color(hue: 0.78, saturation: 0.70, brightness: 0.85)
+        case .curated:        return Color(white: 0.75)   // handgesetzt, ohne Theorie-Typ (neutral)
         }
     }
 

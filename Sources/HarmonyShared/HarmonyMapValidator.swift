@@ -59,11 +59,28 @@ public enum HarmonyMapValidator {
         var issues: [Issue] = []
 
         // ── schemaVersion — Hard Check ────────────────────────────────────
-        if map.schemaVersion != "1.0" {
+        // 1.1 (R8-1c) = 1.0 + Akkordtypen aug/aug7/sus2/mMaj7/dim/add9 und
+        // Beziehungstyp `curated`. Eine 1.0-Karte darf diese nicht nutzen —
+        // sonst behauptete sie Lesbarkeit für ältere Leser, die sie nicht hat.
+        if map.schemaVersion != "1.0" && map.schemaVersion != "1.1" {
             issues.append(Issue(
                 severity: .error, code: "schemaVersionUnsupported", objectPath: "$.schemaVersion",
-                message: "schemaVersion '\(map.schemaVersion)' nicht unterstützt (erwartet: \"1.0\")"
+                message: "schemaVersion '\(map.schemaVersion)' nicht unterstützt (erwartet: \"1.0\" oder \"1.1\")"
             ))
+        }
+        if map.schemaVersion == "1.0" {
+            for node in map.nodes where HarmonyMap.schema11ChordTypes.contains(node.type) {
+                issues.append(Issue(severity: .error, code: "schema11FeatureIn10", objectPath: "$.nodes[\(node.id)]",
+                                     message: "Akkordtyp '\(node.type.rawValue)' erst ab schemaVersion 1.1"))
+            }
+            for edge in map.edges where edge.relationTypes.contains(.curated) {
+                issues.append(Issue(severity: .error, code: "schema11FeatureIn10", objectPath: "$.edges[\(edge.id)]",
+                                     message: "relationType 'curated' erst ab schemaVersion 1.1"))
+            }
+            for layer in map.layers where layer.relationTypes.contains(.curated) {
+                issues.append(Issue(severity: .error, code: "schema11FeatureIn10", objectPath: "$.layers[\(layer.id)]",
+                                     message: "relationType 'curated' erst ab schemaVersion 1.1"))
+            }
         }
 
         let nodeIDs  = Set(map.nodes.map { $0.id })

@@ -1,0 +1,429 @@
+{
+  "edges" : [
+    {
+      "directed" : true,
+      "id" : "Bb7->Am7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Bb7",
+      "target" : "Am7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-C#m7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Am7",
+      "target" : "C#m7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Am7->D7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Am7",
+      "target" : "D7",
+      "weight" : 0.9
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Fm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Am7",
+      "target" : "Fm7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bb7-D7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bb7",
+      "target" : "D7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Bb7->Ebmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Bb7",
+      "target" : "Ebmaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Bb7-F#7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bb7",
+      "target" : "F#7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Fm7->Bb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Fm7",
+      "target" : "Bb7",
+      "weight" : 0.9
+    },
+    {
+      "directed" : true,
+      "id" : "Gmaj7->Bb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Gmaj7",
+      "target" : "Bb7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Bmaj7->D7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bmaj7",
+      "target" : "D7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bmaj7-Ebmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bmaj7",
+      "target" : "Ebmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "F#7->Bmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "F#7",
+      "target" : "Bmaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Bmaj7-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bmaj7",
+      "target" : "Gmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "D7->C#m7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "D7",
+      "target" : "C#m7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "C#m7->F#7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "C#m7",
+      "target" : "F#7",
+      "weight" : 0.9
+    },
+    {
+      "directed" : false,
+      "id" : "C#m7-Fm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "C#m7",
+      "target" : "Fm7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "D7-F#7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "D7",
+      "target" : "F#7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "D7->Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "D7",
+      "target" : "Gmaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Ebmaj7->F#7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Ebmaj7",
+      "target" : "F#7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Ebmaj7-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Ebmaj7",
+      "target" : "Gmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "F#7->Fm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "F#7",
+      "target" : "Fm7",
+      "weight" : 0.7
+    }
+  ],
+  "id" : "explore-coltrane",
+  "layers" : [
+    {
+      "id" : "explore",
+      "name" : "Explore",
+      "relationTypes" : [
+        "V-I",
+        "ii-V",
+        "tritSubst",
+        "curated"
+      ]
+    }
+  ],
+  "name" : "Coltrane",
+  "nodes" : [
+    {
+      "function" : "ambiguous",
+      "id" : "Am7",
+      "midiNotes" : [
+        69,
+        72,
+        76,
+        79
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "m7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bb7",
+      "midiNotes" : [
+        70,
+        74,
+        77,
+        80
+      ],
+      "root" : 70,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bmaj7",
+      "midiNotes" : [
+        71,
+        75,
+        78,
+        81
+      ],
+      "root" : 71,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "C#m7",
+      "midiNotes" : [
+        61,
+        64,
+        68,
+        71
+      ],
+      "root" : 61,
+      "tags" : [
+
+      ],
+      "type" : "m7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "D7",
+      "midiNotes" : [
+        62,
+        66,
+        69,
+        72
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Ebmaj7",
+      "midiNotes" : [
+        63,
+        67,
+        70,
+        74
+      ],
+      "root" : 63,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "F#7",
+      "midiNotes" : [
+        66,
+        70,
+        73,
+        76
+      ],
+      "root" : 66,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Fm7",
+      "midiNotes" : [
+        65,
+        68,
+        72,
+        75
+      ],
+      "root" : 65,
+      "tags" : [
+
+      ],
+      "type" : "m7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Gmaj7",
+      "midiNotes" : [
+        67,
+        71,
+        74,
+        78
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    }
+  ],
+  "schemaVersion" : "1.1"
+}

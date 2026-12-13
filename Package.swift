@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "HarmonyEngine3D",
     defaultLocalization: "de",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v12)],
     targets: [
 
         // ── Gemeinsame Modelle + Netzwerk-Parser ──────────────────────────
@@ -16,13 +16,23 @@ let package = Package(
             ]
         ),
 
+        // ── Gemeinsamer MIDI-Ausgang (R8-1d) ─────────────────────────────
+        // Virtuelle Quelle, Nachrichtenkodierung, Sensor-CC-Sperre, gehaltene
+        // Noten — für App und DesignerKit; keine App-Typen.
+        .target(
+            name: "HarmonyMIDI",
+            path: "Sources/HarmonyMIDI",
+            linkerSettings: [.linkedFramework("CoreMIDI")]
+        ),
+
         // ── 3D Flug-App ───────────────────────────────────────────────────
         // Haengt seit S-02b zusaetzlich von HarmonyAudioCore ab: der aktive
         // SynthNode-/VoicePool-Renderpfad rendert Stimmen ueber AudioCoreVoice
         // statt einer zweiten DSP-Kopie (siehe SynthNode.swift).
         .executableTarget(
             name: "HarmonyEngine3D",
-            dependencies: ["HarmonyShared", "HarmonyAudioCore"],
+            dependencies: ["HarmonyShared", "HarmonyAudioCore", "HarmonyAtomics", "HarmonyMIDI", "HarmonyTime",
+                           "HarmonyFadeDSP", "HarmonyObjCCatch"],
             path: "Sources/HarmonyEngine3D",
             resources: [
                 .process("Resources")   // minimal.sf2 → Bundle.module
@@ -35,7 +45,7 @@ let package = Package(
         // ── Designer Kit (2D Navigator) ───────────────────────────────────
         .executableTarget(
             name: "DesignerKit",
-            dependencies: ["HarmonyShared", "HarmonyAuthoring"],
+            dependencies: ["HarmonyShared", "HarmonyAuthoring", "HarmonyMIDI"],
             path: "Sources/DesignerKit",
             linkerSettings: [
                 .linkedFramework("GameController"),
@@ -67,6 +77,48 @@ let package = Package(
             path: "Sources/HarmonyAudioCore"
         ),
 
+        // ── Musikalische Zeit (R8-2a) ─────────────────────────────────────
+        // Tempokarte, Takt, Raster, Uhrumrechnung, Clock-Folger. Reine Werte,
+        // keine AV-/MIDI-/App-Typen; Audio- und MIDI-Schicht nutzen sie.
+        .target(
+            name: "HarmonyTime",
+            path: "Sources/HarmonyTime"
+        ),
+
+        // ── Umbau-Rampe der Kanalzüge (R8-3a) ──────────────────────────────
+        // C: lock-freie Rampe mit Render-Quittung (Vorlage PlanariumFadeDSP).
+        .target(
+            name: "HarmonyFadeDSP",
+            path: "Sources/HarmonyFadeDSP"
+        ),
+
+        // ── NSException-Fang für AVAudioEngine-Umbau (R8-3a) ───────────────
+        .target(
+            name: "HarmonyObjCCatch",
+            path: "Sources/HarmonyObjCCatch"
+        ),
+
+        // ── Atomare Zellen für den lock-freien Audio-Ring (R8-0c) ───────────
+        // C, weil Synchronization.Atomic erst ab macOS 15 verfügbar ist.
+        .target(
+            name: "HarmonyAtomics",
+            path: "Sources/HarmonyAtomics"
+        ),
+
+        // ── Tests: HarmonyTime (Tempokarte, Raster, Clock-Folger) ──────────
+        .testTarget(
+            name: "HarmonyTimeTests",
+            dependencies: ["HarmonyTime"],
+            path: "Tests/HarmonyTimeTests"
+        ),
+
+        // ── Tests: HarmonyMIDI (Kodierung, gehaltene Noten) ────────────────
+        .testTarget(
+            name: "HarmonyMIDITests",
+            dependencies: ["HarmonyMIDI"],
+            path: "Tests/HarmonyMIDITests"
+        ),
+
         // ── Tests: HarmonyShared (Codec, Graph, Determinismus) ─────────────
         .testTarget(
             name: "HarmonySharedTests",
@@ -96,6 +148,8 @@ let package = Package(
             name: "HarmonyAuthoringTests",
             dependencies: ["HarmonyAuthoring"],
             path: "Tests/HarmonyAuthoringTests",
+            // Quelle der Explore-Karten (R8-1c), vom Test per Pfad gelesen.
+            exclude: ["LegacyNetworks"],
             resources: [
                 .process("Resources")
             ]

@@ -3,9 +3,11 @@
 > **Einzige autoritative Planungsquelle.**
 > `TODO.md`, `HarmonyEngine3D_Roadmap.md`, `ROADMAP_3.9.8_NEXT_ROUNDS.md` und die Roadmap-Abschnitte
 > aus `HarmonyNetwork_Design.md` sind in diesem Dokument aufgegangen. Konzeptdokumente
-> (`HarmonyNetwork_Design.md`, `ARCHITECTURE.md`) und Bestandsaufnahmen (`REVIEW_3.9.8.md`,
-> `CODEX_REVIEW_3.9.8.md`, `SYNTHESE_3.9.8.md`) bleiben als Fachquellen erhalten,
-> legen aber keine Reihenfolge mehr fest.
+> (`HarmonyNetwork_Design.md`, `ARCHITECTURE.md`) bleiben als Fachquellen erhalten,
+> legen aber keine Reihenfolge mehr fest. Die Bestandsaufnahmen `REVIEW.md`,
+> `REVIEW_3.9.8.md`, `CODEX_REVIEW_3.9.8.md` und `SYNTHESE_3.9.8.md`, auf die
+> unten verwiesen wird, sind seit dem Aufräumen am 12.12.2026 nur noch in der
+> Git-Historie (letzter Stand: Commit `b00cdf6`).
 
 Stand: 2026-11-21 (Rev. 8) | Entwicklung: Claude | Zweitmeinung: Codex | Richtung: Stephan Schmitt
 
@@ -67,8 +69,9 @@ baut diese Klangwelten auf demselben Datenmodell.
 | Schritt | Inhalt | Nachweis |
 |---|---|---|
 | **R8-0 Fundament** | ein Simulations-Owner (eine Uhr, ein Fenster mit Welt); pro Frame eine unveränderliche Settings-Kopie; alle Szenenänderungen über die Render-Befehlswarteschlange (Gamepad, Presets, Stick); Notenbuch mit Quellenidentität vor beiden Ausgängen, Panic als ein Schnitt über alle Quellen; Ring mit atomarem SPSC-Vertrag und garantiert zustellbarem Off/Panic; `SpaceSendBus` mit eindeutigem Besitzer | TSan-Lauf der betroffenen Ziele; Gegenproben: zwei Quellen gleicher Ton, Note-On um Panic herum, voller Ring, vier Synth-Knoten am Raum-Send |
-| **R8-1 Aufräumen** | `HarmonyScene` nach Verantwortung zerlegen (Weltprojektion, Frame-Ablauf, Interaktion, Materialien); `.txt`-Weltmodell in HarmonyWeb überführen oder stilllegen; `MIDIManager` vereinheitlichen | Bitgleichheit der Welt bei gleichem Seed; bestehende Suite grün |
-| **R8-2 Klangkern mit Zeit** | eigenes Modul: Transport, Tempo (fest/Flug/extern, optional), Takt, Quantisierung, sampelgenauer Planer; die Szene liefert nur noch Absichten („Objekt X starten/stoppen/modulieren“) | Offline-Render: Auslösung auf Rasterpunkt sampelgenau; Tempowechsel ohne Sprung; MIDI-Clock senden/folgen |
+| **R8-0e Plattform macOS 12** ✓ 3.10.0 | Untergrenze auf macOS 12 senken (Intel-iMac 12.7.6): `UnevenRoundedRectangle` (Mixer- und Radar-Kopf) durch eigene Form gleichen Aussehens ersetzen; `.defaultSize` (App, DesignerKit) und `.windowResizability` (DesignerKit) nur ab macOS 13 anwenden; `.tracking` auf Nicht-Text-Views (`ContentView`, `DesignerCanvasView`) auf die Texte verlegen; README | Build und Vollsuite mit `.macOS(.v12)`; Bild der geänderten Köpfe vorher/nachher; Startprobe auf dem Intel-iMac (x86_64-Build) |
+| **R8-1 Aufräumen** (1a ✓ 3.10.1: Szene in Kern + Setup/Interaktion/Erscheinung, Ladereihenfolge prozessunabhängig; 1b ✓: Aufstellungen als reine Funktionen `WorldPlacement`; 1c ✓ 3.11.0/3.11.1: eingebaute Netze als HarmonyMaps, Kanten neu aufgebaut; 1d ✓ 3.11.2: MIDI-Ausgang gemeinsam `HarmonyMIDI`, Designer-Notenbuch) — **R8-1 abgeschlossen** | `HarmonyScene` nach Verantwortung zerlegen (Weltprojektion, Frame-Ablauf, Interaktion, Materialien); `.txt`-Weltmodell in HarmonyWeb überführen oder stilllegen; `MIDIManager` vereinheitlichen | Bitgleichheit der Welt bei gleichem Seed; bestehende Suite grün |
+| **R8-2 Klangkern mit Zeit** (2a ✓ Tempokarte/Raster/Clock-Folger; 2b ✓ Sampleuhr, Epochen, geplante Ereignisse, MIDI-Sender; 2c ✓ Rasterplaner CH0/CH1, Notenbuch-Zeitlinie, Mindestdauer; 2d ✓ Tempowechsel ohne Sprung, MIDI-Clock senden/folgen inkl. Start-Phase — offen: Melodie CH2 aufs Raster, Live-Hörprobe) | eigenes Modul: Transport, Tempo (fest/Flug/extern, optional), Takt, Quantisierung, sampelgenauer Planer; die Szene liefert nur noch Absichten („Objekt X starten/stoppen/modulieren“) | Offline-Render: Auslösung auf Rasterpunkt sampelgenau; Tempowechsel ohne Sprung; MIDI-Clock senden/folgen |
 | **R8-3 Kanalzüge und AU-Hosting** | Kanalzug = Instrument + Effektkette + Pegel/Pan; AU-Suche, Laden, Plugin-Fenster, Zustand im Preset; eigener Synth als Instrument; Vorlage Planarium `PlanariumAudio` | Laden/Entladen jedes Wegs ohne hängende Note; Zustand übersteht Speichern/Laden |
 | **R8-4 Klangobjekte und Construction Kit** | Schema-Erweiterung in `HarmonyShared` (Sample, Loop, Pattern, Instrument-Auslöser, Effektzone); Sample-/Loop-Wiedergabe (Vorlage FoF `AudioLoop`); Bearbeitung im DesignerKit | Datei-Rundreise verlustfrei; Loop startet quantisiert und läuft taktfest |
 | **R8-5 Grafik und Optik** | a) RealityKit-Probe auf macOS 12/13 und Intel-iMac (Bildrate, Bloom/Post-Processing, Materialien); b) Entscheidung SceneKit-Aufwertung oder Umstieg; c) Studiogerät-Stil für alle Bedienflächen, Pilotmodul zuerst | Vorher/Nachher-Bilder; Bildratenmessung auf dem ältesten Zielrechner |
@@ -76,13 +79,22 @@ baut diese Klangwelten auf demselben Datenmodell.
 R8-5c (Bedienflächen) hängt nicht an R8-0 bis R8-4 und kann bei Bedarf
 vorgezogen werden. R8-5a ist eine Probe ohne Produktumbau.
 
+Vertrag aus R8-3d (Plugin-Lebensdauer, `PluginLifetime.swift`): Wer einen
+Plugin-Knoten abhängt, hält dabei einen `PluginHandle` bis nach dem Ende
+aller eigenen nativen Referenzen. Ein künftiger Abbau der ganzen
+Audio-Engine (heute nicht vorhanden) muss das für alle aktiven Knoten
+einhalten und bringt einen ausdrücklichen Bestätigungsweg für geparkte
+Register-Einträge mit (Codex e7c554f).
+
 ### Offene Punkte für Stephan
 
-- **Plattformuntergrenze:** Das Paket verlangt macOS 13; der Intel-iMac läuft
-  auf macOS 12.7.6. Für „ältere Macs“ wäre macOS 12 wie Planarium nötig.
-  RealityKit bietet unter macOS 12/13 nur `ARView` mit eigenen
-  Metal-Materialien und Post-Processing; `RealityView` und der eingebaute
-  Partikelemitter verlangen neuere Systeme (vor R8-5a zu verifizieren).
+- **Plattformuntergrenze (Owner 21.11.2026: ja, als R8-0e):** Probe mit
+  `.macOS(.v12)` in einer Kopie: sieben Stellen mit vier macOS-13-APIs brechen (oben), danach bauen
+  alle Ziele und die Vollsuite läuft grün (779/779, auf diesem Mac
+  ausgeführt, nicht auf macOS 12). RealityKit bietet unter macOS 12/13 nur
+  `ARView` mit eigenen Metal-Materialien und Post-Processing; `RealityView`
+  und der eingebaute Partikelemitter verlangen neuere Systeme (vor R8-5a zu
+  verifizieren).
 - Bisher offene Hörentscheidungen bleiben offen: Kanalpolitik des
   MIDI-Eingangs, Makro-Semantik, Raumpegel, Poolgrößen.
 
@@ -108,7 +120,7 @@ Alle folgenden Schritte ordnen sich dieser Frage unter.
 >
 > Vollständige Begründung, Findings, Zielarchitektur, Construction-Kit-Konzept
 > und Akzeptanzkriterien:
-> `ARCHITECTURE_REVIEW_2026-07-26.md`.
+> `docs/archiv/ARCHITECTURE_REVIEW_2026-07-26.md`.
 
 ### Ziel V1
 
@@ -826,7 +838,7 @@ Stufe 1 – Technische Basis          Stufe K – Konzeptarbeit   ← dauerhaft 
 | Ambient-Raum | 3-Tap-Delay + Reverb pro Kanal | Graph vollständig |
 | SynthNode | SPSC-Queue, 16 Voices, ADSR, Oldest-Stealing | `SynthNode.swift`, `SynthVoice.swift` |
 | SynthNode Stabilisierung | Oldest-Stealing, 2. Harmonische, Pitch-Fix, Klick-Fix | Phase 3E |
-| MIDIManager bereinigt | Thread-Safety, doppelte Implementierung konsolidiert | `MIDIManager.swift` |
+| MIDIManager bereinigt | Thread-Safety, doppelte Implementierung konsolidiert (R8-1d: `HarmonyMIDI`) | `MIDIManager.swift` |
 | AppSettings Sub-Configs | FlightConfig, MIDIConfig, RenderConfig, HarmonyConfig, AudioConfig | teilweise |
 | InputProvider-Protokoll | `GamepadController` conformt | teilweise |
 | K1 Beziehungssprache | 6 RelationTypes final: V-I, ii-V, relMajMin, parallelMajMin, commonTone, tritSubst | `HarmonyNetwork_Spec_v1.md` |

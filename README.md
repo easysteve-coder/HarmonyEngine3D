@@ -34,9 +34,18 @@ zwischen den Akkorden. Klang aus dem eigenen Synthesizer oder per MIDI. Der
 - **DesignerKit:** a 2D editor to create, edit, validate and save HarmonyWeb
   maps with undo/redo; the 3D app loads the same files.
 
+## Download
+
+A ready-to-run app (Apple Silicon and Intel, macOS 12 or later) is attached
+to each [release](https://github.com/easysteve-coder/HarmonyEngine3D/releases).
+The app is not notarised: on first launch macOS will refuse to open it. Open
+it once via right-click → *Open*, or on newer macOS versions via *System
+Settings → Privacy & Security → Open Anyway*.
+
 ## Build and run
 
-Requirements: macOS 13 or later, Swift 5.10 toolchain (Xcode 15.3 or newer).
+Requirements: the app runs on macOS 12 or later. Building needs the Swift 5.10
+toolchain (Xcode 15.3 or newer, which itself requires macOS 13.5 or later).
 The project is a plain Swift package; Xcode can open `Package.swift` directly.
 
 ```sh

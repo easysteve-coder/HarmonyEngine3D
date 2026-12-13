@@ -1,0 +1,1896 @@
+{
+  "edges" : [
+    {
+      "directed" : false,
+      "id" : "A-Am7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "Am7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "A-Asus4",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "Asus4",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "A-Bm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "Bm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "A-C#m",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "A",
+      "target" : "C#m",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "A->Dadd9",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A",
+      "target" : "Dadd9",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "A->Dm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A",
+      "target" : "Dm",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "A->Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A",
+      "target" : "Dm7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "A->DmMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A",
+      "target" : "DmMaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "A->Dmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A",
+      "target" : "Dmaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "A->Dsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A",
+      "target" : "Dsus2",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "A-F#m",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "A",
+      "target" : "F#m",
+      "weight" : 0.75
+    },
+    {
+      "directed" : false,
+      "id" : "A-F#mMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "A",
+      "target" : "F#mMaj7",
+      "weight" : 0.75
+    },
+    {
+      "directed" : false,
+      "id" : "A-Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "A",
+      "target" : "Fmaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "A-G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "G",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "A-G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "G7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "A-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "Gmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "A-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Abmaj7-Bbmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Abmaj7",
+      "target" : "Bbmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Abmaj7-Cm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Abmaj7",
+      "target" : "Cm",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Abmaj7-F#m",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Abmaj7",
+      "target" : "F#m",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Abmaj7-F#mMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Abmaj7",
+      "target" : "F#mMaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Asus4",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Am7",
+      "target" : "Asus4",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Bm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Am7",
+      "target" : "Bm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Cm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Am7",
+      "target" : "Cm",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Cmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "Am7",
+      "target" : "Cmaj7",
+      "weight" : 0.75
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Am7",
+      "target" : "Fmaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Am7",
+      "target" : "G",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Am7",
+      "target" : "G7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Am7",
+      "target" : "Gmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Am7-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Am7",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Asus4-Bm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Asus4",
+      "target" : "Bm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Asus4-Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Asus4",
+      "target" : "Fmaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Asus4-G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Asus4",
+      "target" : "G",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Asus4-G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Asus4",
+      "target" : "G7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Asus4-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Asus4",
+      "target" : "Gmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Asus4-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Asus4",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bbmaj7-Cm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bbmaj7",
+      "target" : "Cm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bbmaj7-Cmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bbmaj7",
+      "target" : "Cmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bbmaj7-Dm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bbmaj7",
+      "target" : "Dm",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Bbmaj7-Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bbmaj7",
+      "target" : "Dm7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Bbmaj7-DmMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bbmaj7",
+      "target" : "DmMaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Bbmaj7-Dsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bbmaj7",
+      "target" : "Dsus2",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Bbmaj7-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bbmaj7",
+      "target" : "Gsus2",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Bm-C#m",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bm",
+      "target" : "C#m",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bm-Dadd9",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "Bm",
+      "target" : "Dadd9",
+      "weight" : 0.75
+    },
+    {
+      "directed" : false,
+      "id" : "Bm-Dmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "Bm",
+      "target" : "Dmaj7",
+      "weight" : 0.75
+    },
+    {
+      "directed" : false,
+      "id" : "Bm-G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bm",
+      "target" : "G",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Bm-G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bm",
+      "target" : "G7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Bm-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bm",
+      "target" : "Gmaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "C#m-Emaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "C#m",
+      "target" : "Emaj7",
+      "weight" : 0.75
+    },
+    {
+      "directed" : false,
+      "id" : "Cm-Cmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Cm",
+      "target" : "Cmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cm-Dadd9",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cm",
+      "target" : "Dadd9",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cm-Dm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cm",
+      "target" : "Dm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cm-Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cm",
+      "target" : "Dm7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cm-DmMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cm",
+      "target" : "DmMaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cm-Dmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cm",
+      "target" : "Dmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cm-Dsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cm",
+      "target" : "Dsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "G->Cm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G",
+      "target" : "Cm",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "G7->Cm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G7",
+      "target" : "Cm",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Cmaj7-Dadd9",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cmaj7",
+      "target" : "Dadd9",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cmaj7-Dm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cmaj7",
+      "target" : "Dm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cmaj7-Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cmaj7",
+      "target" : "Dm7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cmaj7-DmMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cmaj7",
+      "target" : "DmMaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cmaj7-Dmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cmaj7",
+      "target" : "Dmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Cmaj7-Dsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cmaj7",
+      "target" : "Dsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "G->Cmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G",
+      "target" : "Cmaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "G7->Cmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G7",
+      "target" : "Cmaj7",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Dadd9-Dm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Dadd9",
+      "target" : "Dm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dadd9-Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Dadd9",
+      "target" : "Dm7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dadd9-DmMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Dadd9",
+      "target" : "DmMaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dadd9-Dmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dadd9",
+      "target" : "Dmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dadd9-Dsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dadd9",
+      "target" : "Dsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dadd9-Emaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dadd9",
+      "target" : "Emaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dadd9-F#m",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Dadd9",
+      "target" : "F#m",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Dm-Dm7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dm",
+      "target" : "Dm7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm-DmMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dm",
+      "target" : "DmMaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm-Dmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Dm",
+      "target" : "Dmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm-Dsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dm",
+      "target" : "Dsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm-Emaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dm",
+      "target" : "Emaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm-F#mMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Dm",
+      "target" : "F#mMaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Dm-Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "Dm",
+      "target" : "Fmaj7",
+      "weight" : 0.75
+    },
+    {
+      "directed" : true,
+      "id" : "Dm->G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Dm",
+      "target" : "G",
+      "weight" : 0.9
+    },
+    {
+      "directed" : true,
+      "id" : "Dm->G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Dm",
+      "target" : "G7",
+      "weight" : 0.9
+    },
+    {
+      "directed" : false,
+      "id" : "Dm7-DmMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dm7",
+      "target" : "DmMaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm7-Dmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Dm7",
+      "target" : "Dmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm7-Dsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dm7",
+      "target" : "Dsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm7-Emaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dm7",
+      "target" : "Emaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dm7-Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "Dm7",
+      "target" : "Fmaj7",
+      "weight" : 0.75
+    },
+    {
+      "directed" : true,
+      "id" : "Dm7->G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Dm7",
+      "target" : "G",
+      "weight" : 0.9
+    },
+    {
+      "directed" : true,
+      "id" : "Dm7->G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Dm7",
+      "target" : "G7",
+      "weight" : 0.9
+    },
+    {
+      "directed" : false,
+      "id" : "DmMaj7-Dmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "DmMaj7",
+      "target" : "Dmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "DmMaj7-Dsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "DmMaj7",
+      "target" : "Dsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "DmMaj7-Emaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "DmMaj7",
+      "target" : "Emaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "DmMaj7-F#m",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "DmMaj7",
+      "target" : "F#m",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "DmMaj7-F#mMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "DmMaj7",
+      "target" : "F#mMaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "DmMaj7-Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin"
+      ],
+      "source" : "DmMaj7",
+      "target" : "Fmaj7",
+      "weight" : 0.75
+    },
+    {
+      "directed" : false,
+      "id" : "Dmaj7-Dsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dmaj7",
+      "target" : "Dsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dmaj7-Emaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dmaj7",
+      "target" : "Emaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dmaj7-F#m",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Dmaj7",
+      "target" : "F#m",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Dmaj7-F#mMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Dmaj7",
+      "target" : "F#mMaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Dsus2-Emaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dsus2",
+      "target" : "Emaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dsus2-Fmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Dsus2",
+      "target" : "Fmaj7",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Emaj7-F#m",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Emaj7",
+      "target" : "F#m",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Emaj7-F#mMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Emaj7",
+      "target" : "F#mMaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "F#m-F#mMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "F#m",
+      "target" : "F#mMaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "G7->F#m",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "G7",
+      "target" : "F#m",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "G7->F#mMaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "G7",
+      "target" : "F#mMaj7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "Fmaj7-G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Fmaj7",
+      "target" : "G",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Fmaj7-G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Fmaj7",
+      "target" : "G7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Fmaj7-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Fmaj7",
+      "target" : "Gmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Fmaj7-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Fmaj7",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "G-G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G",
+      "target" : "G7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "G-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G",
+      "target" : "Gmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "G-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "G7-Gmaj7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G7",
+      "target" : "Gmaj7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "G7-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G7",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Gmaj7-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Gmaj7",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    }
+  ],
+  "id" : "explore-steven-wilson",
+  "layers" : [
+    {
+      "id" : "explore",
+      "name" : "Explore",
+      "relationTypes" : [
+        "V-I",
+        "ii-V",
+        "relMajMin",
+        "parallelMajMin",
+        "commonTone",
+        "tritSubst",
+        "curated"
+      ]
+    }
+  ],
+  "name" : "Steven Wilson",
+  "nodes" : [
+    {
+      "function" : "ambiguous",
+      "id" : "A",
+      "midiNotes" : [
+        69,
+        73,
+        76
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Abmaj7",
+      "midiNotes" : [
+        68,
+        72,
+        75,
+        79
+      ],
+      "root" : 68,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Am7",
+      "midiNotes" : [
+        69,
+        72,
+        76,
+        79
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "m7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Asus4",
+      "midiNotes" : [
+        69,
+        74,
+        76
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "sus4"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bbmaj7",
+      "midiNotes" : [
+        70,
+        74,
+        77,
+        81
+      ],
+      "root" : 70,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bm",
+      "midiNotes" : [
+        71,
+        74,
+        78
+      ],
+      "root" : 71,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "C#m",
+      "midiNotes" : [
+        61,
+        64,
+        68
+      ],
+      "root" : 61,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Cm",
+      "midiNotes" : [
+        60,
+        63,
+        67
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Cmaj7",
+      "midiNotes" : [
+        60,
+        64,
+        67,
+        71
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Dadd9",
+      "midiNotes" : [
+        62,
+        66,
+        69,
+        76
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "add9"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Dm",
+      "midiNotes" : [
+        62,
+        65,
+        69
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Dm7",
+      "midiNotes" : [
+        62,
+        65,
+        69,
+        72
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "m7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "DmMaj7",
+      "midiNotes" : [
+        62,
+        65,
+        69,
+        73
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "mMaj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Dmaj7",
+      "midiNotes" : [
+        62,
+        66,
+        69,
+        73
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Dsus2",
+      "midiNotes" : [
+        62,
+        64,
+        69
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "sus2"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Emaj7",
+      "midiNotes" : [
+        64,
+        68,
+        71,
+        75
+      ],
+      "root" : 64,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "F#m",
+      "midiNotes" : [
+        66,
+        69,
+        73
+      ],
+      "root" : 66,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "F#mMaj7",
+      "midiNotes" : [
+        66,
+        69,
+        73,
+        77
+      ],
+      "root" : 66,
+      "tags" : [
+
+      ],
+      "type" : "mMaj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Fmaj7",
+      "midiNotes" : [
+        65,
+        69,
+        72,
+        76
+      ],
+      "root" : 65,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "G",
+      "midiNotes" : [
+        67,
+        71,
+        74
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "G7",
+      "midiNotes" : [
+        67,
+        71,
+        74,
+        77
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Gmaj7",
+      "midiNotes" : [
+        67,
+        71,
+        74,
+        78
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "maj7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Gsus2",
+      "midiNotes" : [
+        67,
+        69,
+        74
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "sus2"
+    }
+  ],
+  "schemaVersion" : "1.1"
+}

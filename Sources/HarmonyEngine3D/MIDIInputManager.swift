@@ -93,6 +93,11 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
     private var connectedSource:    MIDIEndpointRef = 0
     private var connectedUniqueID:  Int32           = 0
 
+    /// Letzte vergebene Verbindungsmarke der Fremdquelle (Main Thread). Sie
+    /// reist als RefCon durch CoreMIDI und trennt eine abgelöste Verbindung
+    /// von ihrer Nachfolgerin (R8-0b).
+    private var lastConnectionToken: MIDIInputRouter.ConnectionToken = 0
+
     // MARK: – Vom CoreMIDI-Thread gelesener Zustand
 
     private let stateLock = NSLock()
@@ -103,8 +108,8 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
     /// Layers, hier zaehlt nur der zuletzt uebergebene Stand.
     private var currentConfig = MIDIInputConfig()
 
-    init(output: (any AudioOutput)?) {
-        self.router = MIDIInputRouter(output: output)
+    init(ledger: NoteLedger) {
+        self.router = MIDIInputRouter(ledger: ledger)
     }
 
     // MARK: – Start
@@ -148,7 +153,11 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
             ._1_0,
             &virtualDestination
         ) { [weak self] eventList, _ in
-            self?.receive(eventList, from: .virtualDestination)
+            // Marke beim Eintritt übernehmen: ein Callback, der vor einem
+            // Aus-/Einschalten begann, bucht danach nichts mehr (R8-0b).
+            guard let self else { return }
+            let token = self.router.currentToken(for: .virtualDestination)
+            self.receive(eventList, from: .virtualDestination, token: token)
         }
         if status == noErr {
             isVirtualDestinationReady = true
@@ -164,8 +173,11 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
             "HarmonyEngine3D Input Port" as CFString,
             ._1_0,
             &inputPort
-        ) { [weak self] eventList, _ in
-            self?.receive(eventList, from: .externalSource)
+        ) { [weak self] eventList, refCon in
+            // RefCon = Verbindungsmarke aus `connect(to:)`.
+            let token = MIDIInputRouter.ConnectionToken(
+                truncatingIfNeeded: UInt(bitPattern: refCon))
+            self?.receive(eventList, from: .externalSource, token: token)
         }
         if status != noErr {
             inputPort = 0
@@ -174,6 +186,22 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
 
         refreshSources()
         apply(config: config)
+    }
+
+    // MARK: – Abbau
+
+    /// Baut den Eingang vollständig ab (App-Ende, Tests): erst beide Wege
+    /// schließen — Marken ungültig, gehaltene Noten gelöst, späte Callbacks
+    /// verworfen —, dann Quelle trennen und Port, virtuelles Ziel und Client
+    /// freigeben. Danach ist `start` wieder möglich. Nur Main Thread.
+    func shutdown() {
+        router.close(.virtualDestination)
+        disconnectCurrentSource()                       // schließt .externalSource
+        if inputPort != 0 { MIDIPortDispose(inputPort); inputPort = 0 }
+        if virtualDestination != 0 { MIDIEndpointDispose(virtualDestination); virtualDestination = 0 }
+        if client != 0 { MIDIClientDispose(client); client = 0 }
+        isVirtualDestinationReady = false
+        connectionState = .virtualOnly
     }
 
     // MARK: – Konfiguration anwenden
@@ -186,12 +214,19 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
         isForwardingEnabled = config.isEnabled
         stateLock.unlock()
 
-        // Abgeschalteter Eingang darf keine klingende Note zuruecklassen.
+        // Abgeschalteter Eingang darf keine klingende Note zuruecklassen —
+        // auch nicht am virtuellen Ziel (R8-0b): beide Wege schließen und
+        // lösen; ein noch laufender Callback wird danach verworfen.
         if !config.isEnabled {
-            disconnectCurrentSource(releaseNotes: true)
+            router.close(.virtualDestination)
+            disconnectCurrentSource()
             connectionState = .disabled
             return
         }
+        // Ohne Client (vor `start`, nach `shutdown`) nur merken: Wege öffnet
+        // erst ein laufender Eingang (Codex 7e31929).
+        guard client != 0 else { return }
+        router.openVirtualDestination()
 
         let target = MIDIInputSourceResolver.resolve(config: config, available: availableSources)
 
@@ -203,13 +238,13 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
             if connectedUniqueID == descriptor.uniqueID {
                 connectionState = .connected(descriptor)
             } else {
-                disconnectCurrentSource(releaseNotes: true)
+                disconnectCurrentSource()
                 connectionState = connect(to: descriptor)
                     ? .connected(descriptor)
                     : .unavailable(uniqueID: descriptor.uniqueID, name: descriptor.displayName)
             }
         case .virtualOnly, .unavailable, .disabled:
-            disconnectCurrentSource(releaseNotes: true)
+            disconnectCurrentSource()
             connectionState = target
         }
 
@@ -229,16 +264,10 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
         availableSources = MIDIInputSourceFilter.selectable(from: found)
     }
 
-    /// Beendet alle extern gestarteten Noten. Fuer den globalen Panic-Pfad:
-    /// dort hat `AudioOutput.allNotesOff()` die Noten bereits beendet, hier
-    /// wird nur die Buchfuehrung mitgezogen, damit keine Karteileiche bleibt.
-    func forgetExternalNotesAfterGlobalPanic() {
-        router.forgetAllExternalNotes()
-    }
-
     // MARK: – Geraetelage geaendert
 
     private func handleSetupChanged() {
+        guard client != 0 else { return }               // eingereiht vor `shutdown`
         let previousUniqueID = connectedUniqueID
         refreshSources()
 
@@ -248,7 +277,7 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
         if previousUniqueID != 0,
            !availableSources.contains(where: { $0.uniqueID == previousUniqueID }) {
             print("🎹 MIDI-Eingang: Quelle \(previousUniqueID) ist verschwunden — Noten werden beendet")
-            disconnectCurrentSource(releaseNotes: true)
+            disconnectCurrentSource()
         }
 
         apply(config: currentConfig)
@@ -268,35 +297,40 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
             return false
         }
 
-        let status = MIDIPortConnectSource(inputPort, endpoint, nil)
+        // Marke VOR dem Verbinden gültig machen: die ersten Nachrichten der
+        // neuen Verbindung tragen sie bereits.
+        lastConnectionToken = lastConnectionToken &+ 1
+        if lastConnectionToken == 0 { lastConnectionToken = 1 }
+        let token = lastConnectionToken
+        router.openExternalSource(token: token)
+
+        let status = MIDIPortConnectSource(inputPort, endpoint,
+                                           UnsafeMutableRawPointer(bitPattern: UInt(token)))
         guard status == noErr else {
+            router.close(.externalSource)
             print("⚠️  MIDI-Eingang: Verbindung zu '\(descriptor.displayName)' fehlgeschlagen (\(status))")
             return false
         }
 
         connectedSource   = endpoint
         connectedUniqueID = descriptor.uniqueID
-        router.unseal(.externalSource)
         return true
     }
 
     /// Loest die bestehende Verbindung zur externen Quelle.
     ///
-    /// Reihenfolge ist hier die ganze Miete: **erst sperren und aufraeumen,
-    /// dann trennen.** `releaseNotes(on:sealing:)` sperrt den Quellweg unter
-    /// demselben Lock, unter dem der CoreMIDI-Thread bucht und ausgibt. Ab
-    /// diesem Moment kann kein `noteOn` dieses Weges mehr klingen — auch kein
-    /// Ereignis, das CoreMIDI gerade noch nebenlaeufig zustellt. Erst danach
-    /// wird die Verbindung geloest. Umgekehrt (erst trennen, dann aufraeumen)
-    /// bliebe ein Fenster, in dem ein zugestelltes `noteOn` nach dem
-    /// Aufraeumen bucht und fuer immer klaenge.
+    /// Reihenfolge ist hier die ganze Miete: **erst schließen und lösen, dann
+    /// trennen.** `router.close(.externalSource)` macht die Verbindungsmarke
+    /// unter demselben Lock ungültig, unter dem der CoreMIDI-Thread bucht, und
+    /// löst alle Noten dieses Wegs. Ab diesem Moment wird jede Nachricht der
+    /// alten Verbindung verworfen — auch eine, die CoreMIDI noch nebenläufig
+    /// oder nach dem Verbinden einer neuen Quelle zustellt (sie trägt die alte
+    /// Marke als RefCon, R8-0b). Getrennt wird danach, außerhalb der Locks.
     ///
-    /// Das virtuelle Ziel bleibt unberuehrt: eine DAW, die gerade Noten haelt,
+    /// Das virtuelle Ziel bleibt unberührt: eine DAW, die gerade Noten hält,
     /// verliert sie nicht, weil am Keyboard das Kabel gezogen wurde.
-    private func disconnectCurrentSource(releaseNotes: Bool) {
-        if releaseNotes {
-            router.releaseNotes(on: .externalSource, sealing: true)
-        }
+    private func disconnectCurrentSource() {
+        router.close(.externalSource)
         guard connectedSource != 0 else {
             connectedUniqueID = 0
             return
@@ -310,18 +344,35 @@ final class MIDIInputManager: ObservableObject, @unchecked Sendable {
         connectedUniqueID = 0
     }
 
+    /// Echtzeit-Bytes (0xF8/0xFA/0xFB/0xFC) mit Hostzeit (Mach-Ticks) und
+    /// Quellkennung (Weg + Verbindungsmarke), auf dem CoreMIDI-Thread. Vor
+    /// `start` setzen (danach unveränderlich).
+    var onRealtime: ((UInt8, UInt64, UInt64) -> Void)?
+
     // MARK: – Empfang (CoreMIDI-Thread)
 
-    private func receive(_ eventList: UnsafePointer<MIDIEventList>, from path: MIDIInputPath) {
+    private func receive(_ eventList: UnsafePointer<MIDIEventList>, from path: MIDIInputPath,
+                         token: MIDIInputRouter.ConnectionToken) {
         stateLock.lock()
         let enabled = isForwardingEnabled
         stateLock.unlock()
         guard enabled else { return }
 
+        let realtime = onRealtime
         for packet in eventList.unsafeSequence() {
+            let stamp = packet.pointee.timeStamp
             for word in packet.words() {
+                // UMP-Typ 0x1: Systemnachricht (Clock, Start, Stopp …), R8-2.
+                if let status = MIDIInputDecoder.systemRealtime(fromWord: word) {
+                    // Nur von einem noch gültigen Weg (Marke wie bei Noten).
+                    let source = UInt64(path == .virtualDestination ? 1 : 2) << 32 | UInt64(token)
+                    let at = stamp == 0 ? mach_absolute_time() : stamp
+                    router.deliverRealtime(path, token: token) { realtime?(status, at, source) }
+                    continue
+                }
+                if word >> 28 == 0x1 { continue }                   // übrige Systemnachrichten
                 guard let message = MIDIInputDecoder.message(fromWord: word) else { continue }
-                router.handle(message, from: path)
+                router.handle(message, from: path, token: token)
             }
         }
     }

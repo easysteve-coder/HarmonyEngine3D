@@ -100,9 +100,11 @@ final class DeepSpaceReturnNode: @unchecked Sendable {
         /// in die bereits genullten Ausgangspuffer schreiben.
         func render(intoL outputL: UnsafeMutablePointer<Float>,
                     intoR outputR: UnsafeMutablePointer<Float>,
-                    frameCount: Int) {
+                    frameCount: Int,
+                    sampleTime: Int64?,
+                    epoch: Int64 = 0) {
             guard frameCount > 0, frameCount <= capacity else { return }
-            bus.drain(into: input, frameCount: frameCount)
+            bus.drain(into: input, frameCount: frameCount, sampleTime: sampleTime, epoch: epoch)
             space.render(input: input, intoL: outputL, intoR: outputR, frameCount: frameCount)
         }
     }
@@ -112,7 +114,9 @@ final class DeepSpaceReturnNode: @unchecked Sendable {
     // Wird von `AudioEngine.setupGraph()` nach `engine.start()` aufgerufen,
     // mit derselben echten Sample Rate wie die vier `SynthNode`s.
 
-    func prepare(sampleRate: Double) {
+    /// `clock`: Epoche der Sampleuhr (R8-2b) — der Raum liest nur Abschnitte
+    /// der aktuellen Zeitbasis.
+    func prepare(sampleRate: Double, clock: AudioClockPublisher? = nil) {
         let space = SpaceProcessor(sampleRate: sampleRate, bus: bus)
         processor = space
 
@@ -121,9 +125,20 @@ final class DeepSpaceReturnNode: @unchecked Sendable {
         // Explizites Stereo-Format wie beim SynthNode: garantiert eine
         // Stereo-AudioBufferList im Callback.
         let stereoFormat = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
-        sourceNode = AVAudioSourceNode(format: stereoFormat) { isSilence, _, frameCount, outputData in
+        let breaks = RenderEpochBox()   // nur dieser Callback
+        sourceNode = AVAudioSourceNode(format: stereoFormat) { isSilence, timestamp, frameCount, outputData in
             let fc  = Int(frameCount)
             let abl = UnsafeMutableAudioBufferListPointer(outputData)
+            // Zeitfenster des Sends: einen Block vor diesem (siehe SpaceSendBus).
+            let ts = timestamp.pointee
+            let sendTime: Int64? = ts.mFlags.contains(.sampleTimeValid) ? Int64(ts.mSampleTime) : nil
+            // Eigener Bruch-Zähler nur, um „Zeitgeber hat noch nicht
+            // veröffentlicht“ zu erkennen; die Epoche selbst kommt vom Zeitgeber.
+            let hostTime: UInt64? = ts.mFlags.contains(.hostTimeValid) ? ts.mHostTime : nil
+            let localBreak = breaks.value.observe(sampleTime: sendTime, hostTime: hostTime, frameCount: fc,
+                                                  sampleRate: sampleRate, resets: clock?.resetCount ?? 0)
+            let epoch = clock?.followerEpoch(sampleTime: sendTime, localBreak: localBreak,
+                                             state: &breaks.follower) ?? 0
 
             // Buffer nullen — `AudioCoreDeepSpace.render` schreibt additiv.
             for ch in 0..<abl.count {
@@ -134,10 +149,10 @@ final class DeepSpaceReturnNode: @unchecked Sendable {
             if abl.count >= 2,
                let dataL = abl[0].mData?.assumingMemoryBound(to: Float.self),
                let dataR = abl[1].mData?.assumingMemoryBound(to: Float.self) {
-                space.render(intoL: dataL, intoR: dataR, frameCount: fc)
+                space.render(intoL: dataL, intoR: dataR, frameCount: fc, sampleTime: sendTime, epoch: epoch)
             } else if let dataL = abl[0].mData?.assumingMemoryBound(to: Float.self) {
                 // Mono-Fallback wie im SynthNode: beide Zeiger identisch.
-                space.render(intoL: dataL, intoR: dataL, frameCount: fc)
+                space.render(intoL: dataL, intoR: dataL, frameCount: fc, sampleTime: sendTime, epoch: epoch)
             }
 
             isSilence.pointee = ObjCBool(false)

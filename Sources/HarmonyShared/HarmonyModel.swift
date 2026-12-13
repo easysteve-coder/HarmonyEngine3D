@@ -2,8 +2,9 @@ import Foundation
 
 // MARK: – RelationType
 //
-// Kanonische Beziehungstypen zwischen Akkorden (v1, fix).
-// 6 Typen — keine Erweiterung in v1.
+// Kanonische Beziehungstypen zwischen Akkorden. Schema 1.0: die sechs
+// Theorie-Typen. Schema 1.1 (R8-1c): + `curated` — handgesetzte Nachbarschaft
+// ohne Theorie-Typ (aus den früheren `.txt`-Netzen); musikalisch neutral.
 
 public enum RelationType: String, Codable, Hashable, CaseIterable {
     case vToI           = "V-I"
@@ -12,12 +13,15 @@ public enum RelationType: String, Codable, Hashable, CaseIterable {
     case parallelMajMin = "parallelMajMin"
     case commonTone     = "commonTone"
     case tritSubst      = "tritSubst"
+    case curated        = "curated"          // Schema 1.1
 }
 
 // MARK: – ChordType
 
 public enum ChordType: String, Codable, CaseIterable {
     case maj7, m7, dom7, m7b5, dim7, maj, min, sus4
+    // Schema 1.1 (R8-1c), aus den früheren `.txt`-Netzen:
+    case aug, aug7, sus2, mMaj7, dim, add9
 }
 
 // MARK: – HarmonicFunction
@@ -253,6 +257,26 @@ public struct HarmonyMap: Codable {
 //   – node.layers fehlt    → Mitgliedschaft aus HarmonyEdge.layers abgeleitet;
 //                            source und target zählen unabhängig von `directed`.
 // Bestehende Maps ohne node.layers bleiben dadurch vollständig kompatibel.
+
+// MARK: – Schema 1.1 (R8-1c)
+
+extension HarmonyMap {
+    /// Akkordtypen, die es erst ab Schema 1.1 gibt.
+    public static let schema11ChordTypes: Set<ChordType> = [.aug, .aug7, .sus2, .mMaj7, .dim, .add9]
+
+    /// Nutzt die Karte etwas, das erst ab Schema 1.1 existiert?
+    public var usesSchema11Features: Bool {
+        nodes.contains { Self.schema11ChordTypes.contains($0.type) }
+            || edges.contains { $0.relationTypes.contains(.curated) }
+            || layers.contains { $0.relationTypes.contains(.curated) }
+    }
+
+    /// Dieselbe Karte mit anderer Schema-Version (verlustfrei: 1.0 ⊂ 1.1).
+    public func withSchemaVersion(_ version: String) -> HarmonyMap {
+        HarmonyMap(schemaVersion: version, id: id, name: name, layers: layers,
+                   nodes: nodes, edges: edges, layout: layout)
+    }
+}
 
 extension HarmonyMap {
 

@@ -3,11 +3,8 @@ import simd
 // MARK: – FlightConfigSnapshot
 //
 // Wert-Snapshot der für FlightController.update(...) relevanten AppSettings.flight-
-// Werte (Runde 024 / E-04). Seit Runde 025 / E-05 ruft ausschließlich ein
-// Main-Thread-Combine-Sink (FlightController.subscribeToConfigChanges()) noch
-// .current() auf; der Renderpfad liest den zuletzt so gebauten Snapshot nur
-// noch gelockt (FlightController.snapshotConfig()), statt AppSettings.shared
-// selbst live vom Render-Thread zu lesen.
+// Werte (Runde 024 / E-04). Seit R8-0a gebaut aus der Frame-Kopie der Szene
+// (`SettingsSnapshot`), nie aus einem Live-Lesezugriff auf AppSettings.
 
 struct FlightConfigSnapshot: Equatable {
     let thrustForce:              Float
@@ -20,9 +17,24 @@ struct FlightConfigSnapshot: Equatable {
     let magnetStrength:           Float
     let magnetRadius:             Float
 
+    /// Aus der zuletzt veröffentlichten SettingsSnapshot (thread-sicher).
     static func current() -> FlightConfigSnapshot {
-        let f = AppSettings.shared.flight
-        return FlightConfigSnapshot(
+        FlightConfigSnapshot(AppSettings.shared.currentSnapshot().flight)
+    }
+
+    init(thrustForce: Float, maxSpeed: Float, autopilotEnabled: Bool, autopilotSpeed: Float,
+         invertPitch: Bool, gamepadYawSensitivity: Float, gamepadPitchSensitivity: Float,
+         magnetStrength: Float, magnetRadius: Float) {
+        self.thrustForce = thrustForce; self.maxSpeed = maxSpeed
+        self.autopilotEnabled = autopilotEnabled; self.autopilotSpeed = autopilotSpeed
+        self.invertPitch = invertPitch
+        self.gamepadYawSensitivity = gamepadYawSensitivity
+        self.gamepadPitchSensitivity = gamepadPitchSensitivity
+        self.magnetStrength = magnetStrength; self.magnetRadius = magnetRadius
+    }
+
+    init(_ f: FlightConfig) {
+        self.init(
             thrustForce:             Float(f.thrustForce),
             maxSpeed:                Float(f.maxSpeed),
             autopilotEnabled:        f.autopilotEnabled,
@@ -40,9 +52,8 @@ struct FlightConfigSnapshot: Equatable {
 //
 // Wert-Snapshot der für FlightController.processSensors() relevanten
 // AppSettings.shared.midi-Werte (Runde 025 / E-05). Wie FlightConfigSnapshot
-// wird .current() nur noch von einem Main-Thread-Combine-Sink aufgerufen
-// (FlightController.subscribeToConfigChanges()), nie mehr live vom
-// Render-Thread — siehe FlightController.snapshotConfig().
+// seit R8-0a aus einer `SettingsSnapshot` bzw. einem übergebenen MIDIConfig
+// gebaut, nie aus einem Live-Lesezugriff vom Render-Thread.
 
 struct MidiRuntimeConfigSnapshot: Equatable {
     let gyroSensitivity:   Float
@@ -54,9 +65,21 @@ struct MidiRuntimeConfigSnapshot: Equatable {
     let gyroPitchCC:       Int
     let rotationCC:        Int
 
+    /// Aus der zuletzt veröffentlichten SettingsSnapshot (thread-sicher).
     static func current() -> MidiRuntimeConfigSnapshot {
-        let m = AppSettings.shared.midi
-        return MidiRuntimeConfigSnapshot(
+        MidiRuntimeConfigSnapshot(AppSettings.shared.currentSnapshot().midi)
+    }
+
+    init(gyroSensitivity: Float, sensorEnabled: Bool, gyroEnabled: Bool, rotationEnabled: Bool,
+         sensorMidiChannel: Int, gyroRollCC: Int, gyroPitchCC: Int, rotationCC: Int) {
+        self.gyroSensitivity = gyroSensitivity; self.sensorEnabled = sensorEnabled
+        self.gyroEnabled = gyroEnabled; self.rotationEnabled = rotationEnabled
+        self.sensorMidiChannel = sensorMidiChannel
+        self.gyroRollCC = gyroRollCC; self.gyroPitchCC = gyroPitchCC; self.rotationCC = rotationCC
+    }
+
+    init(_ m: MIDIConfig) {
+        self.init(
             gyroSensitivity:   Float(m.gyroSensitivity),
             sensorEnabled:     m.sensorEnabled,
             gyroEnabled:       m.gyroEnabled,

@@ -51,7 +51,7 @@ enum HarmonyWebMapCatalog: String, CaseIterable, Identifiable {
 // Reiner Value-Typ, kein SceneKit/AppSettings-Zugriff hier — wird von
 // `AppSettings` gehalten und von `AppModel.init()` gelesen.
 
-struct RuntimeWorldSelection {
+struct RuntimeWorldSelection: Equatable {
     var mode:            RuntimeWorldMode      = .explore
     var harmonyWebMap:   HarmonyWebMapCatalog  = .referenceCore
     var harmonyWebLayer: String                = "functional"
@@ -66,4 +66,9 @@ struct RuntimeWorldSelection {
     /// Rückfall auf `harmonyWebMap`, um keinen stillen Auswahlwechsel zu
     /// erzeugen).
     var externalMapFileName: String? = nil
+
+    /// HarmonyWeb mit der Karte des geöffneten Projekts (R8-UI-4). Nicht
+    /// gespeichert: Projekte öffnen sich beim Start nicht von selbst; die
+    /// App startet dann mit Explore statt still mit einer anderen Karte.
+    var usesProjectMap: Bool = false
 }

@@ -68,6 +68,7 @@ struct ControlsOverlay: View {
                         labelBlock(buttons: ["controls.l3.button"], desc: "controls.l3.desc",    color: stickC)
                         Spacer().frame(height: 18)
                         labelBlock(buttons: ["controls.dpad.button"], desc: "controls.dpad.desc", color: bassC)
+                        labelBlock(buttons: ["controls.dpad.lr.button"], desc: "controls.dpad.lr.desc", color: amber)
                     }
                     .frame(width: 210)
                     .padding(.trailing, 16)
@@ -102,17 +103,18 @@ struct ControlsOverlay: View {
                     midiLegend("controls.midi.ch3", color: melodyC)
                     midiLegend("controls.midi.ch4", color: stickC)
                 }
+                .padding(.horizontal, 22).padding(.vertical, 10)
+                .background(StudioGlass(cornerRadius: 6))
                 .padding(.top, 24)
                 .padding(.bottom, 30)
             }
             .background(
-                RoundedRectangle(cornerRadius: 24)
-                    .fill(Color(red:0.04, green:0.05, blue:0.14, opacity:0.98))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 24)
-                            .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(0.75), radius: 50)
+                StudioMetalSurface(metal: .darkMetal)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.22), .black.opacity(0.6)],
+                                       startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.75), radius: 40)
             )
             .padding(.horizontal, 44)
             .padding(.vertical, 32)
@@ -182,15 +184,13 @@ struct ControlsOverlay: View {
     }
 }
 
-// MARK: – PS5 DualSense Zeichnung  (Front-View, 520×400)
+// MARK: – PS5 DualSense Zeichnung (R8-5c)
 //
-//  Korrektes DualSense Front-View Layout:
-//   Oben-Links:    D-Pad                  Oben-Rechts:   Face Buttons (△□○✕)
-//   Unten-Links:   L.Stick (Chord-Töne)   Unten-Rechts:  R.Stick (Blick)
-//   Mitte oben:    Großes Touchpad
-//   Ganz oben:     L2/R2 Trigger  +  L1/R1 Schultertasten
-//
-//  Koordinatensystem: (0,0) = Mittelpunkt des 520×400-Frames
+// Gehäuse, Lage der Tasten und Lichtführung nach Planarium
+// `ControllerStageView` (Geometrie im 420 × 260-Raum, GPLv3, derselbe Autor;
+// THIRD-PARTY-NOTICES.md). Statisch, ein `Canvas`: geformter Kunststoff,
+// versenkte Sticks und Touchpad, plastische Kappen mit Glanz oben links.
+// Belegte Tasten tragen ihre Funktionsfarbe, unbelegte bleiben grau.
 
 private struct PS5Diagram: View {
 
@@ -198,253 +198,163 @@ private struct PS5Diagram: View {
     private let melodyC = Color(red:0.1, green:0.85, blue:0.9)
     private let stickC  = Color(red:0.85, green:0.4,  blue:1.0)
     private let amber   = Color(red:1.0, green:0.72, blue:0.1)
+    private let redC    = Color(red:1.0, green:0.25, blue:0.25)
+
+    private static let space = CGSize(width: 420, height: 260)
+
+    private enum Face { case triangle, circle, cross, square }
 
     var body: some View {
-        ZStack {
-
-            // ══════════════════════════════════════════════════════════════
-            // GRIFFE  (zuerst zeichnen → liegen hinter Körper)
-            // ══════════════════════════════════════════════════════════════
-
-            Ellipse()
-                .fill(Color(white: 0.11))
-                .frame(width: 108, height: 152)
-                .rotationEffect(.degrees(-7))
-                .offset(x: -124, y: 120)
-            Ellipse()
-                .fill(Color(white: 0.11))
-                .frame(width: 108, height: 152)
-                .rotationEffect(.degrees(7))
-                .offset(x:  124, y: 120)
-
-            // ══════════════════════════════════════════════════════════════
-            // HAUPTKÖRPER  (breites Oval, obere Hälfte)
-            // ══════════════════════════════════════════════════════════════
-
-            RoundedRectangle(cornerRadius: 52)
-                .fill(Color(white: 0.15))
-                .frame(width: 456, height: 248)
-                .offset(y: -18)
-            RoundedRectangle(cornerRadius: 52)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1.5)
-                .frame(width: 456, height: 248)
-                .offset(y: -18)
-
-            // ══════════════════════════════════════════════════════════════
-            // L2 / R2  (ganz oben, Trigger)
-            // ══════════════════════════════════════════════════════════════
-
-            cpButton("L2", color: bassC,   offset: (-178, -134), w: 70, h: 30)
-            cpButton("R2", color: bassC,   offset: ( 178, -134), w: 70, h: 30)
-
-            // ══════════════════════════════════════════════════════════════
-            // L1 / R1  (Schultertasten, knapp unter L2/R2)
-            // ══════════════════════════════════════════════════════════════
-
-            cpButton("L1", color: melodyC, offset: (-178, -101), w: 70, h: 22)
-            cpButton("R1", color: melodyC, offset: ( 178, -101), w: 70, h: 22)
-
-            // ══════════════════════════════════════════════════════════════
-            // TOUCHPAD  (großes Rechteck, Mitte oben)
-            // ══════════════════════════════════════════════════════════════
-
-            RoundedRectangle(cornerRadius: 13)
-                .fill(Color(white: 0.22))
-                .frame(width: 148, height: 82)
-                .offset(y: -68)
-            RoundedRectangle(cornerRadius: 13)
-                .stroke(Color.white.opacity(0.14), lineWidth: 1)
-                .frame(width: 148, height: 82)
-                .offset(y: -68)
-            Rectangle()
-                .fill(Color.white.opacity(0.09))
-                .frame(width: 1, height: 74)
-                .offset(y: -68)
-            Text("TOUCHPAD", bundle: .module)
-                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                .foregroundColor(.white.opacity(0.22))
-                .offset(y: -68)
-
-            // ══════════════════════════════════════════════════════════════
-            // CREATE  (links vom Touchpad)
-            // ══════════════════════════════════════════════════════════════
-
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color(white: 0.28))
-                .frame(width: 28, height: 16)
-                .offset(x: -88, y: -68)
-            Text("✦", bundle: .module)
-                .font(.system(size: 8))
-                .foregroundColor(.white.opacity(0.42))
-                .offset(x: -88, y: -68)
-
-            // ══════════════════════════════════════════════════════════════
-            // OPTIONS  (rechts vom Touchpad, amber)
-            // ══════════════════════════════════════════════════════════════
-
-            RoundedRectangle(cornerRadius: 5)
-                .fill(amber.opacity(0.60))
-                .frame(width: 30, height: 16)
-                .offset(x: 88, y: -68)
-            Text("☰", bundle: .module)
-                .font(.system(size: 8, weight: .bold))
-                .foregroundColor(.black.opacity(0.85))
-                .offset(x: 88, y: -68)
-
-            // ══════════════════════════════════════════════════════════════
-            // D-PAD  ——  OBEN-LINKS  (über dem linken Stick)
-            // ══════════════════════════════════════════════════════════════
-
-            // Kreuz vertikal
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color(white: 0.28))
-                .frame(width: 19, height: 60)
-                .offset(x: -152, y: -28)
-            // Kreuz horizontal
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color(white: 0.28))
-                .frame(width: 60, height: 19)
-                .offset(x: -152, y: -28)
-            // Kontur
-            RoundedRectangle(cornerRadius: 5)
-                .stroke(Color.white.opacity(0.15), lineWidth: 1)
-                .frame(width: 19, height: 60)
-                .offset(x: -152, y: -28)
-            RoundedRectangle(cornerRadius: 5)
-                .stroke(Color.white.opacity(0.15), lineWidth: 1)
-                .frame(width: 60, height: 19)
-                .offset(x: -152, y: -28)
-            // ↑ Bass-Toggle hervorheben
-            Text("↑", bundle: .module)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundColor(bassC.opacity(0.92))
-                .offset(x: -152, y: -52)
-
-            // ══════════════════════════════════════════════════════════════
-            // FACE BUTTONS  ——  OBEN-RECHTS  (über dem rechten Stick)
-            // △=oben  ○=rechts  ✕=unten  □=links  (Raute)
-            // ══════════════════════════════════════════════════════════════
-
-            faceButton("△", color: Color(red:0.3, green:1.0, blue:0.4),  offset: ( 152, -52))
-            faceButton("○", color: Color(red:1.0, green:0.3, blue:0.3),  offset: ( 178, -28))
-            faceButton("✕", color: Color(red:0.3, green:0.5, blue:1.0),  offset: ( 152,  -4))
-            faceButton("□", color: Color(red:0.8, green:0.5, blue:1.0),  offset: ( 126, -28))
-
-            // ══════════════════════════════════════════════════════════════
-            // LINKER STICK  ——  UNTEN-LINKS  (unter dem D-Pad)
-            // ══════════════════════════════════════════════════════════════
-
-            Circle()
-                .fill(Color(white: 0.18))
-                .frame(width: 72, height: 72)
-                .offset(x: -104, y: 62)
-            Circle()
-                .fill(stickC.opacity(0.26))
-                .frame(width: 50, height: 50)
-                .offset(x: -104, y: 62)
-            Circle()
-                .stroke(stickC.opacity(0.75), lineWidth: 3)
-                .frame(width: 72, height: 72)
-                .offset(x: -104, y: 62)
-            Text("L", bundle: .module)
-                .font(.system(size: 14, weight: .bold, design: .monospaced))
-                .foregroundColor(.white.opacity(0.68))
-                .offset(x: -104, y: 62)
-            // Richtungspfeile
-            Group {
-                Text("↑", bundle: .module).font(.system(size: 12)).foregroundColor(stickC.opacity(0.78)).offset(x: -104, y:  30)
-                Text("↓", bundle: .module).font(.system(size: 12)).foregroundColor(stickC.opacity(0.78)).offset(x: -104, y:  94)
-                Text("←", bundle: .module).font(.system(size: 12)).foregroundColor(stickC.opacity(0.78)).offset(x: -138, y:  62)
-                Text("→", bundle: .module).font(.system(size: 12)).foregroundColor(stickC.opacity(0.78)).offset(x:  -70, y:  62)
+        Canvas { ctx, size in
+            let s = min(size.width / Self.space.width, size.height / Self.space.height)
+            let dx = (size.width - Self.space.width * s) / 2, dy = (size.height - Self.space.height * s) / 2
+            func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+                CGRect(x: dx + (x - w / 2) * s, y: dy + (y - h / 2) * s, width: w * s, height: h * s)
             }
-            Text("L3  +8va", bundle: .module)
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundColor(stickC.opacity(0.88))
-                .offset(x: -104, y: 112)
+            let transform = CGAffineTransform(a: s, b: 0, c: 0, d: s, tx: dx, ty: dy)
+            body(&ctx, Self.outline.applying(transform), s: s)
 
-            // ══════════════════════════════════════════════════════════════
-            // RECHTER STICK  ——  UNTEN-RECHTS  (unter den Face Buttons)
-            // ══════════════════════════════════════════════════════════════
-
-            Circle()
-                .fill(Color(white: 0.18))
-                .frame(width: 72, height: 72)
-                .offset(x: 104, y: 62)
-            Circle()
-                .fill(Color(white: 0.26))
-                .frame(width: 50, height: 50)
-                .offset(x: 104, y: 62)
-            Circle()
-                .stroke(Color.white.opacity(0.25), lineWidth: 2.5)
-                .frame(width: 72, height: 72)
-                .offset(x: 104, y: 62)
-            Text("R", bundle: .module)
-                .font(.system(size: 14, weight: .bold, design: .monospaced))
-                .foregroundColor(.white.opacity(0.58))
-                .offset(x: 104, y: 62)
-            Text("R3  Bremse", bundle: .module)
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                .foregroundColor(bassC.opacity(0.88))
-                .offset(x: 104, y: 112)
-
-            // ══════════════════════════════════════════════════════════════
-            // PS HOME BUTTON  (zwischen den Sticks)
-            // ══════════════════════════════════════════════════════════════
-
-            Circle()
-                .fill(Color(white: 0.24))
-                .frame(width: 30, height: 30)
-                .offset(y: 44)
-            Text("PS", bundle: .module)
-                .font(.system(size: 8, weight: .bold))
-                .foregroundColor(.white.opacity(0.38))
-                .offset(y: 44)
-
-            // ══════════════════════════════════════════════════════════════
-            // MUTE BUTTON  (unter PS-Button)
-            // ══════════════════════════════════════════════════════════════
-
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color(white: 0.22))
-                .frame(width: 38, height: 14)
-                .offset(y: 84)
-            Text("🔇", bundle: .module)
-                .font(.system(size: 7))
-                .foregroundColor(.white.opacity(0.28))
-                .offset(y: 84)
+            // Trigger und Schultertasten
+            cap(&ctx, r(92, 18, 76, 20), round: false, tint: bassC, label: "L2", s: s)
+            cap(&ctx, r(328, 18, 76, 20), round: false, tint: bassC, label: "R2", s: s)
+            cap(&ctx, r(92, 44, 76, 14), round: false, tint: melodyC, label: "L1", s: s)
+            cap(&ctx, r(328, 44, 76, 14), round: false, tint: melodyC, label: "R1", s: s)
+            // Steuerkreuz: ↑ Bass-Hold, ← → Harmonienetz; ↓ unbelegt
+            cap(&ctx, r(100, 90, 22, 24), round: false, tint: bassC, label: "▲", s: s)
+            cap(&ctx, r(100, 134, 22, 24), round: false, tint: nil, label: "▼", s: s)
+            cap(&ctx, r(78, 112, 24, 22), round: false, tint: amber, label: "◀", s: s)
+            cap(&ctx, r(122, 112, 24, 22), round: false, tint: amber, label: "▶", s: s)
+            // Symboltasten: △ = alle Noten aus
+            face(&ctx, r(320, 88, 28, 28), .triangle, tint: redC, s: s)
+            face(&ctx, r(344, 112, 28, 28), .circle, tint: nil, s: s)
+            face(&ctx, r(320, 136, 28, 28), .cross, tint: nil, s: s)
+            face(&ctx, r(296, 112, 28, 28), .square, tint: nil, s: s)
+            // Create / Options / PS
+            cap(&ctx, r(140, 66, 12, 22), round: false, tint: nil, label: nil, s: s)
+            cap(&ctx, r(280, 66, 12, 22), round: false, tint: amber, label: nil, s: s)
+            well(&ctx, Path(roundedRect: r(210, 88, 124, 64), cornerRadius: 10 * s), s: s)
+            text(&ctx, "TOUCHPAD", at: CGPoint(x: r(210, 88, 1, 1).midX, y: r(210, 88, 1, 1).midY), size: 8 * s,
+                 color: .white.opacity(0.28))
+            cap(&ctx, r(210, 176, 18, 18), round: true, tint: nil, label: "PS", s: s)
+            // Sticks: links Akkordtöne (+ L3 +8va), rechts Blick (+ R3 Bremse)
+            stick(&ctx, r(158, 168, 62, 62), tint: stickC, label: "L", s: s, arrows: true)
+            stick(&ctx, r(262, 168, 62, 62), tint: .white, label: "R", s: s, arrows: false)
+            text(&ctx, "L3 +8va", at: CGPoint(x: r(158, 212, 1, 1).midX, y: r(158, 212, 1, 1).midY), size: 9 * s,
+                 color: stickC, weight: .bold)
+            text(&ctx, "R3 Bremse", at: CGPoint(x: r(262, 212, 1, 1).midX, y: r(262, 212, 1, 1).midY), size: 9 * s,
+                 color: bassC, weight: .bold)
         }
-        .frame(width: 520, height: 400)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
-    // ── Schultertasten-Helper ─────────────────────────────────────────────
-    @ViewBuilder
-    private func cpButton(_ label: String, color: Color,
-                           offset: (CGFloat, CGFloat), w: CGFloat, h: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 7)
-            .fill(color.opacity(0.68))
-            .frame(width: w, height: h)
-            .offset(x: offset.0, y: offset.1)
-        Text(label)
-            .font(.system(size: 12, weight: .bold, design: .monospaced))
-            .foregroundColor(.black.opacity(0.88))
-            .offset(x: offset.0, y: offset.1)
+    /// Geformter Kunststoff: weicher Schatten, oben heller, Griffe dunkler,
+    /// helle Kante oben.
+    private func body(_ ctx: inout GraphicsContext, _ shape: Path, s: CGFloat) {
+        let box = shape.boundingRect
+        ctx.fill(shape.offsetBy(dx: 0, dy: 12 * s), with: .color(.black.opacity(0.28)))
+        ctx.fill(shape.offsetBy(dx: 0, dy: 5 * s), with: .color(.black.opacity(0.32)))
+        ctx.fill(shape, with: .color(Color(white: 0.165)))
+        var inner = ctx
+        inner.clip(to: shape)
+        for step in 0..<4 {
+            let k = CGFloat(step) / 4
+            inner.fill(Path(ellipseIn: CGRect(x: box.minX + box.width * (0.04 + 0.1 * k), y: box.minY - box.height * (0.45 - 0.1 * k),
+                                              width: box.width * (0.92 - 0.2 * k), height: box.height * (1.0 - 0.22 * k))),
+                       with: .color(.white.opacity(0.016)))
+            inner.fill(Path(ellipseIn: CGRect(x: box.minX - box.width * (0.25 - 0.05 * k), y: box.minY + box.height * (0.55 + 0.08 * k),
+                                              width: box.width * (1.5 - 0.1 * k), height: box.height * 0.9)),
+                       with: .color(.black.opacity(0.04)))
+        }
+        ctx.stroke(shape.offsetBy(dx: 0, dy: 1.2 * s), with: .color(.black.opacity(0.45)), lineWidth: 1.5)
+        ctx.stroke(shape, with: .color(.white.opacity(0.13)), lineWidth: 1.2)
     }
 
-    // ── Face-Button-Helper ────────────────────────────────────────────────
-    @ViewBuilder
-    private func faceButton(_ symbol: String, color: Color,
-                              offset: (CGFloat, CGFloat)) -> some View {
-        Circle()
-            .fill(color.opacity(0.72))
-            .frame(width: 32, height: 32)
-            .offset(x: offset.0, y: offset.1)
-        Circle()
-            .stroke(color, lineWidth: 1.5)
-            .frame(width: 32, height: 32)
-            .offset(x: offset.0, y: offset.1)
-        Text(symbol)
-            .font(.system(size: 14, weight: .bold))
-            .foregroundColor(.black.opacity(0.88))
-            .offset(x: offset.0, y: offset.1)
+    /// Ins Gehäuse versenkt: dunkle Mulde, deren Unterkante Licht fängt.
+    private func well(_ ctx: inout GraphicsContext, _ shape: Path, s: CGFloat) {
+        ctx.fill(shape, with: .color(.black.opacity(0.32)))
+        ctx.stroke(shape.offsetBy(dx: 0, dy: 1.4 * s), with: .color(.white.opacity(0.07)), lineWidth: 1.2)
     }
+
+    /// Erhabene Kappe: Schatten, graues Plastik, Funktionsfarbe, Glanz.
+    private func cap(_ ctx: inout GraphicsContext, _ rect: CGRect, round: Bool, tint: Color?, label: String?, s: CGFloat) {
+        let make: (CGRect) -> Path = { round ? Path(ellipseIn: $0) : Path(roundedRect: $0, cornerRadius: min(4 * s, $0.height / 2)) }
+        ctx.fill(make(rect.offsetBy(dx: 0, dy: 2.6 * s)), with: .color(.black.opacity(0.55)))
+        ctx.fill(make(rect), with: .color(Color(white: 0.235)))
+        if let tint {
+            ctx.fill(make(rect), with: .color(tint.opacity(0.62)))
+            ctx.stroke(make(rect), with: .color(tint.opacity(0.95)), lineWidth: max(1, 1.2 * s))
+        }
+        let g = round ? CGRect(x: rect.minX + rect.width * 0.18, y: rect.minY + rect.height * 0.08, width: rect.width * 0.64, height: rect.height * 0.4)
+                      : CGRect(x: rect.minX + 2, y: rect.minY + 1.5, width: rect.width - 4, height: rect.height * 0.45)
+        ctx.fill(round ? Path(ellipseIn: g) : Path(roundedRect: g, cornerRadius: min(4 * s, g.height / 2)),
+                 with: .color(.white.opacity(0.075)))
+        if let label {
+            text(&ctx, label, at: CGPoint(x: rect.midX, y: rect.midY), size: max(7, min(rect.height * 0.5, 10 * s)),
+                 color: tint == nil ? .white.opacity(0.5) : .white.opacity(0.95), weight: .bold)
+        }
+    }
+
+    /// Symboltaste mit gestrichenem Zeichen.
+    private func face(_ ctx: inout GraphicsContext, _ rect: CGRect, _ face: Face, tint: Color?, s: CGFloat) {
+        cap(&ctx, rect, round: true, tint: tint, label: nil, s: s)
+        let c = CGPoint(x: rect.midX, y: rect.midY), k = rect.width * 0.22
+        var p = Path()
+        switch face {
+        case .cross:
+            p.move(to: CGPoint(x: c.x - k, y: c.y - k)); p.addLine(to: CGPoint(x: c.x + k, y: c.y + k))
+            p.move(to: CGPoint(x: c.x + k, y: c.y - k)); p.addLine(to: CGPoint(x: c.x - k, y: c.y + k))
+        case .circle: p.addEllipse(in: CGRect(x: c.x - k, y: c.y - k, width: 2 * k, height: 2 * k))
+        case .square: p.addRect(CGRect(x: c.x - k, y: c.y - k, width: 2 * k, height: 2 * k))
+        case .triangle:
+            p.move(to: CGPoint(x: c.x, y: c.y - k * 1.1)); p.addLine(to: CGPoint(x: c.x + k * 1.1, y: c.y + k * 0.8))
+            p.addLine(to: CGPoint(x: c.x - k * 1.1, y: c.y + k * 0.8)); p.closeSubpath()
+        }
+        ctx.stroke(p, with: .color(tint == nil ? .white.opacity(0.45) : .white), lineWidth: max(1.2, 1.6 * s))
+    }
+
+    /// Versenkter Stick mit gewölbter Kappe und Daumenmulde.
+    private func stick(_ ctx: inout GraphicsContext, _ rect: CGRect, tint: Color, label: String, s: CGFloat, arrows: Bool) {
+        well(&ctx, Path(ellipseIn: rect), s: s)
+        ctx.stroke(Path(ellipseIn: rect), with: .color(tint.opacity(0.85)), lineWidth: max(1.2, 1.6 * s))
+        let knob = rect.width * 0.62
+        let k = CGRect(x: rect.midX - knob / 2, y: rect.midY - knob / 2, width: knob, height: knob)
+        ctx.fill(Path(ellipseIn: k.offsetBy(dx: 0, dy: 3.5 * s)), with: .color(.black.opacity(0.55)))
+        ctx.fill(Path(ellipseIn: k), with: .color(Color(white: 0.27)))
+        ctx.fill(Path(ellipseIn: k), with: .color(tint.opacity(0.35)))
+        ctx.fill(Path(ellipseIn: k.insetBy(dx: knob * 0.16, dy: knob * 0.16).offsetBy(dx: 0, dy: knob * 0.03)),
+                 with: .color(.black.opacity(0.16)))
+        ctx.fill(Path(ellipseIn: CGRect(x: k.minX + knob * 0.24, y: k.minY + knob * 0.08, width: knob * 0.52, height: knob * 0.26)),
+                 with: .color(.white.opacity(0.13)))
+        text(&ctx, label, at: CGPoint(x: k.midX, y: k.midY), size: 12 * s, color: .white.opacity(0.9), weight: .bold)
+        if arrows {
+            let d = rect.width * 0.5 + 5 * s
+            for (dx, dy, a) in [(0.0, -1.0, "▲"), (0.0, 1.0, "▼"), (-1.0, 0.0, "◀"), (1.0, 0.0, "▶")] {
+                text(&ctx, a, at: CGPoint(x: rect.midX + CGFloat(dx) * d, y: rect.midY + CGFloat(dy) * d),
+                     size: 6 * s, color: tint.opacity(0.85))
+            }
+        }
+    }
+
+    private func text(_ ctx: inout GraphicsContext, _ string: String, at point: CGPoint, size: CGFloat,
+                      color: Color, weight: Font.Weight = .semibold) {
+        ctx.draw(Text(verbatim: string).font(.system(size: size, weight: weight, design: .monospaced)).foregroundColor(color),
+                 at: point, anchor: .center)
+    }
+
+    /// Umriss: breite Oberseite, zwei Griffe, Steg dazwischen (Planarium).
+    private static let outline: Path = {
+        var path = Path()
+        path.move(to: CGPoint(x: 120, y: 30))
+        path.addLine(to: CGPoint(x: 300, y: 30))
+        path.addCurve(to: CGPoint(x: 400, y: 120), control1: CGPoint(x: 370, y: 30), control2: CGPoint(x: 395, y: 70))
+        path.addCurve(to: CGPoint(x: 360, y: 248), control1: CGPoint(x: 408, y: 180), control2: CGPoint(x: 400, y: 245))
+        path.addCurve(to: CGPoint(x: 296, y: 210), control1: CGPoint(x: 330, y: 252), control2: CGPoint(x: 312, y: 228))
+        path.addCurve(to: CGPoint(x: 124, y: 210), control1: CGPoint(x: 260, y: 196), control2: CGPoint(x: 160, y: 196))
+        path.addCurve(to: CGPoint(x: 60, y: 248), control1: CGPoint(x: 108, y: 228), control2: CGPoint(x: 90, y: 252))
+        path.addCurve(to: CGPoint(x: 20, y: 120), control1: CGPoint(x: 20, y: 245), control2: CGPoint(x: 12, y: 180))
+        path.addCurve(to: CGPoint(x: 120, y: 30), control1: CGPoint(x: 25, y: 70), control2: CGPoint(x: 50, y: 30))
+        path.closeSubpath()
+        return path
+    }()
 }

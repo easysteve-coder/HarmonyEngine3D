@@ -9,6 +9,11 @@ import SwiftUI
 // Hotkey: M (keyCode 46) in FlightController.
 // zIndex 50 – unter ControlsOverlay (100).
 //
+// Optik-Version 3 (R8-5c): „Gebürstetes Studiogerät“ wie Planarium/FoF —
+// Gehäuse gebürstetes Anthrazit, Kanalzüge satiniertes Alu mit dunkler
+// Schrift, Werte im versenkten Glas, Knöpfe geriffelt, Fadergriff nach
+// Planarium `LogicFaderCap`. Bedienlogik unverändert.
+//
 // Optik-Version 2: dunkles Hardware-Mischpult-Design.
 //   – Charcoal-Gehäuse mit gestuftem Rahmen
 //   – Farbige Kanalmarkierungen oben (3 px Akzentbalken)
@@ -34,12 +39,12 @@ private enum MixerColor {
     static let knobRim    = Color(white: 0.35)
 
     // Text
-    static let labelFg    = Color(white: 0.72)
-    static let dimFg      = Color(white: 0.42)
-    static let sectionFg  = Color(white: 0.58)
+    static let labelFg    = StudioMaterials.inkOnLight        // Schrift auf Alu
+    static let dimFg      = StudioMaterials.secondaryInk
+    static let sectionFg  = StudioMaterials.inkOnLight
 
     // Trennlinie
-    static let divider    = Color(white: 0.18)
+    static let divider    = Color.black.opacity(0.28)
     static let channelDiv = Color(white: 0.11)
 }
 
@@ -87,33 +92,11 @@ struct AudioMixerPanel: View {
                 )
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(
-                    LinearGradient(
-                        colors: [MixerColor.bodyTop, MixerColor.bodyMid, MixerColor.bodyBot],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-                .overlay(
-                    // Gestufter Rahmen: äußere helle Linie + innere dunkle Linie → Tiefenwirkung
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(
-                            LinearGradient(
-                                colors: [MixerColor.rimTop, MixerColor.rimBot],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 1.5
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 13)
-                        .stroke(MixerColor.rimBot, lineWidth: 1)
-                        .padding(1.5)
-                )
-        )
+        .background(StudioMetalSurface(metal: .darkMetal))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(
+            LinearGradient(colors: [.white.opacity(0.22), .black.opacity(0.7)], startPoint: .top, endPoint: .bottom),
+            lineWidth: 1.2))
         .frame(width: 1040)
         .shadow(color: .black.opacity(0.75), radius: 36, x: 0, y: -14)
     }
@@ -144,11 +127,11 @@ struct AudioMixerPanel: View {
 
             Image(systemName: "slider.horizontal.3")
                 .font(.system(size: 12))
-                .foregroundColor(MixerColor.dimFg)
+                .foregroundColor(StudioMaterials.secondaryOnDark)
 
             Text("mixer.title", bundle: .module)
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .foregroundColor(Color(red: 0.90, green: 0.75, blue: 0.45))   // Amber-Label
+                .foregroundColor(StudioMaterials.primaryOnDark)
                 .tracking(4)
 
             Spacer()
@@ -167,7 +150,7 @@ struct AudioMixerPanel: View {
                         .stroke(Color(white: 0.32), lineWidth: 1)
                     Image(systemName: "xmark")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(MixerColor.dimFg)
+                        .foregroundColor(StudioMaterials.secondaryOnDark)
                 }
                 .frame(width: 22, height: 22)
             }
@@ -175,19 +158,6 @@ struct AudioMixerPanel: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 11)
-        .background(
-            LinearGradient(
-                colors: [Color(red: 0.16, green: 0.16, blue: 0.20),
-                         Color(red: 0.11, green: 0.11, blue: 0.14)],
-                startPoint: .top, endPoint: .bottom
-            )
-            .clipShape(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 14, bottomLeadingRadius: 0,
-                    bottomTrailingRadius: 0, topTrailingRadius: 14
-                )
-            )
-        )
     }
 }
 
@@ -223,35 +193,30 @@ private struct ChannelStrip: View {
                         .font(.system(size: 10, weight: .heavy, design: .monospaced))
                         .foregroundColor(color)
                         .tracking(2.5)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(StudioGlass())
                     Text("mixer.vol", bundle: .module)
                         .font(.system(size: 8, weight: .bold, design: .monospaced))
-                        .foregroundColor(MixerColor.dimFg)
+                        .foregroundColor(StudioMaterials.secondaryOnDark)
                         .tracking(2)
                 }
                 Spacer()
                 VFaderView(
                     value: Binding(get: { config.channelVolume }, set: { config.channelVolume = $0 }),
                     color: color,
-                    height: 72
+                    height: 110
                 )
                 Text(String(format: "%d%%", Int(config.channelVolume * 100)))
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))
                     .foregroundColor(color)
                     .frame(width: 36, alignment: .trailing)
+                    .valueGlass()
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
             .padding(.bottom, 10)
-            .background(
-                // Leicht abgehobenes Inset-Panel für den Header-Bereich
-                MixerColor.bodyBot
-                    .overlay(
-                        Rectangle()
-                            .fill(MixerColor.rimTop.opacity(0.18))
-                            .frame(height: 1),
-                        alignment: .bottom
-                    )
-            )
+            .background(StudioWell(cornerRadius: 0))
 
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -272,6 +237,7 @@ private struct ChannelStrip: View {
                 }
             }
         }
+        .background(StudioMetalSurface(metal: .lightAluminium))
         .frame(minWidth: 230, maxWidth: .infinity)
     }
 
@@ -297,6 +263,7 @@ private struct ChannelStrip: View {
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
                     .foregroundColor(color)
                     .frame(width: 44, alignment: .trailing)
+                    .valueGlass()
             }
         }
         .padding(.horizontal, 16)
@@ -329,6 +296,7 @@ private struct ChannelStrip: View {
                     }
                 }
                 .pickerStyle(.menu)
+                .studioPicker()
                 .frame(width: 130)
                 .tint(color)
                 .foregroundStyle(color)
@@ -346,6 +314,7 @@ private struct ChannelStrip: View {
                     Text(String(format: "%d%%", Int(config.reverbMix * 100)))
                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .foregroundColor(color)
+                        .valueGlass()
                 }
                 Spacer()
             }
@@ -453,6 +422,7 @@ private struct ChannelStrip: View {
                 Text(String(format: "%d%%", Int(config.filterResonance * 100)))
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundColor(color)
+                    .valueGlass()
                 Spacer()
             }
         }
@@ -477,6 +447,7 @@ private struct ChannelStrip: View {
                     Text("Triangle", bundle: .module).tag(Waveform.triangle)
                 }
                 .pickerStyle(.menu)
+                .studioPicker()
                 .frame(width: 110)
                 .tint(color)
                 .foregroundStyle(color)
@@ -542,7 +513,7 @@ private struct ChannelStrip: View {
         // Zwei-Linien-Rille: dunkle Linie + helle Gegenlinie → eingravierter Effekt
         ZStack {
             Rectangle().fill(MixerColor.divider).frame(height: 1)
-            Rectangle().fill(MixerColor.rimTop.opacity(0.10)).frame(height: 1)
+            Rectangle().fill(Color.white.opacity(0.35)).frame(height: 1)
                 .offset(y: 1)
         }
         .frame(height: 1)
@@ -587,17 +558,17 @@ private struct DelayTapRow: View {
 
                     Text("TAP \(number)", bundle: .module)
                         .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        .foregroundColor(isOpen ? color : color.opacity(0.60))
+                        .foregroundColor(isOpen ? StudioMaterials.inkOnLight : StudioMaterials.secondaryInk)
                         .tracking(1.5)
 
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
                             // Track
                             RoundedRectangle(cornerRadius: 2)
-                                .fill(MixerColor.dimFg.opacity(0.20))
+                                .fill(Color.black.opacity(0.45))
                             // Fill
                             RoundedRectangle(cornerRadius: 2)
-                                .fill(color.opacity(0.55))
+                                .fill(color)
                                 .frame(width: geo.size.width * CGFloat(mix))
                         }
                     }
@@ -629,6 +600,7 @@ private struct DelayTapRow: View {
                         Text(String(format: "%+.2f", pan))
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
                             .foregroundColor(color)
+                            .valueGlass()
                         Spacer()
                     }
                 }
@@ -639,7 +611,7 @@ private struct DelayTapRow: View {
         }
         .padding(.vertical, 2)
         .padding(.horizontal, 6)
-        .background(isOpen ? color.opacity(0.06) : Color.clear)
+        .background(isOpen ? Color.black.opacity(0.06) : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
@@ -680,6 +652,7 @@ private struct PanelSlider: View {
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                     .foregroundColor(color)
                     .frame(width: 60, alignment: .trailing)
+                    .valueGlass()
             }
             Slider(value: $value, in: range)
                 .tint(color)
@@ -729,32 +702,25 @@ private struct KnobView: View {
 
     var body: some View {
         ZStack {
-            // ── Physische Kappe (Gradient → Lichteinfall von oben-links) ────
+            // ── Skalenbogen außen (Bereich), dunkler Körper mit Riffelrand ──
             Circle()
-                .fill(
-                    RadialGradient(
-                        colors: [MixerColor.knobCapHi, MixerColor.knobCapLo],
-                        center: .init(x: 0.38, y: 0.32),
-                        startRadius: 0,
-                        endRadius: size * 0.65
-                    )
-                )
-
-            // ── Kappen-Rand ──────────────────────────────────────────────────
+                .fill(RadialGradient(colors: [Color(white: 0.30), StudioMaterials.plasticKey],
+                                     center: .init(x: 0.38, y: 0.32), startRadius: 0, endRadius: size * 0.6))
+                .padding(5)
+                .shadow(color: .black.opacity(0.55), radius: 1.5, x: 0, y: 1.5)
             Circle()
-                .stroke(
-                    LinearGradient(
-                        colors: [MixerColor.knobRim, Color(white: 0.10)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1.2
-                )
+                .stroke(Color.black.opacity(0.55),
+                        style: StrokeStyle(lineWidth: 2, dash: [1.2, 1.6]))
+                .padding(5.5)
+            Circle()
+                .stroke(LinearGradient(colors: [.white.opacity(0.35), .black.opacity(0.6)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
+                .padding(5)
 
             // ── Vollständiger Track-Ring (zeigt Gesamtweg) ───────────────────
             Circle()
                 .trim(from: 0, to: 0.75)
-                .stroke(color.opacity(0.18), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .stroke(Color.black.opacity(0.30), style: StrokeStyle(lineWidth: 3, lineCap: .round))
                 .rotationEffect(.degrees(135))
 
             // ── Aktiver Bogen ────────────────────────────────────────────────
@@ -764,11 +730,10 @@ private struct KnobView: View {
                 .rotationEffect(.degrees(135))
 
             // ── Indikator-Punkt auf der Kappe ────────────────────────────────
-            Circle()
-                .fill(color)
-                .frame(width: 4, height: 4)
-                .shadow(color: color.opacity(0.80), radius: 2)
-                .offset(y: -(size / 2 - 6))
+            Capsule()
+                .fill(Color.white.opacity(0.92))
+                .frame(width: 2, height: size * 0.22)
+                .offset(y: -(size / 2 - 7 - size * 0.11))
                 .rotationEffect(.degrees(Double(normalized) * 270 - 135))
         }
         .frame(width: size, height: size)
@@ -803,60 +768,37 @@ private struct VFaderView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let trackH = geo.size.height
+            // Griff ganz in der Trefferfläche: der Weg ist die Höhe minus
+            // Griffhöhe; Mausweg = Griffweg (110 pt → 75 pt Weg, vorher 72;
+            // Codex c1b4e2b P3).
+            let capH   = StudioFaderCap.height
+            let trackH = max(1, geo.size.height - capH)
             let fillH  = CGFloat(value) * trackH
 
             ZStack(alignment: .bottom) {
                 // ── Track-Nut (leicht eingetieft: dunkle Füllung + heller Rand oben) ──
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color(white: 0.06))
-                    .frame(width: 10)
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(Color.black.opacity(0.85))
+                    .frame(width: 4)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4)
-                            .stroke(Color(white: 0.22), lineWidth: 1)
-                            .frame(width: 10)
+                        RoundedRectangle(cornerRadius: 2)
+                            .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+                            .frame(width: 4)
                     )
+                    .padding(.vertical, capH / 2)
                     .frame(maxWidth: .infinity)
 
                 // ── Füll-Bogen (aktiver Level) ───────────────────────────────
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(color.opacity(0.35))
-                    .frame(width: 10, height: max(0, fillH))
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(color.opacity(0.85))
+                    .frame(width: 4, height: max(0, fillH))
+                    .padding(.bottom, capH / 2)
                     .frame(maxWidth: .infinity)
 
-                // ── Fader-Thumb ───────────────────────────────────────────────
-                ZStack {
-                    // Thumb-Körper
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color(white: 0.34), Color(white: 0.20)],
-                                startPoint: .leading, endPoint: .trailing
-                            )
-                        )
-                    // Griffstreifen (mittig, hell)
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(
-                            LinearGradient(
-                                colors: [color.opacity(0.90), color.opacity(0.55)],
-                                startPoint: .top, endPoint: .bottom
-                            )
-                        )
-                        .frame(width: 18, height: 2)
-                    // Rand
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(
-                            LinearGradient(
-                                colors: [Color(white: 0.45), Color(white: 0.14)],
-                                startPoint: .top, endPoint: .bottom
-                            ),
-                            lineWidth: 1
-                        )
-                }
-                .frame(width: 24, height: 14)
-                .offset(y: -fillH + 7)
-                .frame(maxWidth: .infinity)
-                .shadow(color: .black.opacity(0.55), radius: 3, x: 0, y: 2)
+                // ── Fadergriff (Planarium `LogicFaderCap`, 17 × 35 pt) ─────────
+                StudioFaderCap()
+                    .offset(y: -fillH)
+                    .frame(maxWidth: .infinity)
             }
             .contentShape(Rectangle())
             .gesture(
@@ -872,6 +814,56 @@ private struct VFaderView: View {
             .cursor(.resizeUpDown)
         }
         .frame(width: 28, height: height)
+    }
+}
+
+// MARK: – Fadergriff
+//
+// Nach Planarium `LogicFaderCap` (GPLv3, derselbe Autor): zwei Riffelzonen,
+// dunkle Mittellinie, Glanzkante oben links. Nur Optik.
+
+private struct StudioFaderCap: View {
+    static let height: CGFloat = 35
+    private struct Band { let y: CGFloat; let height: CGFloat; let tone: Double }
+
+    private static let bands: [Band] = {
+        var result: [Band] = []
+        for index in 0..<10 {
+            result.append(Band(y: CGFloat(index) * 0.5, height: 0.5, tone: 0.82 + Double(index) * 0.008))
+        }
+        let tones = [0.624, 0.655, 0.694, 0.745, 0.796, 0.820, 0.839, 0.859, 0.875, 0.890]
+        var y: CGFloat = 5
+        for index in 0..<5 {
+            result.append(Band(y: y, height: 2, tone: tones[index])); y += 2
+            if index < 4 { result.append(Band(y: y, height: 0.5, tone: tones[index] - 0.09)); y += 0.5 }
+        }
+        result.append(Band(y: 17, height: 1, tone: 0.325))
+        y = 18
+        for index in 5..<10 {
+            result.append(Band(y: y, height: 2, tone: tones[index])); y += 2
+            if index < 9 { result.append(Band(y: y, height: 0.5, tone: tones[index] - 0.09)); y += 0.5 }
+        }
+        for index in 0..<10 {
+            result.append(Band(y: 30 + CGFloat(index) * 0.5, height: 0.5, tone: 0.72 - Double(index) * 0.01))
+        }
+        return result
+    }()
+
+    var body: some View {
+        Canvas { context, size in
+            for band in Self.bands {
+                context.fill(Path(CGRect(x: 0, y: band.y, width: size.width, height: band.height)),
+                             with: .color(Color(white: band.tone)))
+            }
+        }
+        .frame(width: 17, height: 35)
+        .clipShape(RoundedRectangle(cornerRadius: 2))
+        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.black.opacity(0.65), lineWidth: 0.5))
+        .overlay(alignment: .topLeading) {
+            Color.white.opacity(0.55).frame(width: 7, height: 1).padding(.leading, 2).allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.7), radius: 2, y: 3)
+        .allowsHitTesting(false)
     }
 }
 
@@ -901,6 +893,22 @@ fileprivate extension Text {
     func panelLabel() -> some View {
         self.font(.system(size: 11, weight: .regular, design: .monospaced))
             .foregroundColor(MixerColor.labelFg)
+    }
+}
+
+// MARK: – Wertanzeige im Glas (farbige Werte nie direkt auf Alu)
+
+fileprivate extension View {
+    func valueGlass() -> some View {
+        padding(.horizontal, 5).padding(.vertical, 2).background(StudioGlass())
+    }
+}
+
+// Natives Menü auf Alu: auf dunklem Kunststoff, damit die helle Schrift
+// lesbar bleibt (die Darstellung folgt dem Fenster, nicht der Fläche).
+fileprivate extension View {
+    func studioPicker() -> some View {
+        padding(.horizontal, 2).background(StudioPlastic(tint: StudioMaterials.plasticKey))
     }
 }
 

@@ -12,3 +12,16 @@ Wird künftig Code aus den Schwesterprojekten FIRSTofFIFTH oder Planarium
 übernommen (beide GPLv3, derselbe Autor), steht das hier mit Herkunft.
 Fremdmaterial mit eigener Lizenz (z. B. Signalsmith Stretch, MIT) wird hier
 mit Lizenztext genannt, bevor es ins Repository kommt.
+
+## Übernommen aus Planarium (GPLv3, derselbe Autor)
+
+- `Sources/HarmonyEngine3D/StudioMaterials.swift`: Materialbausteine
+  (Bürstungstextur, Metall, Glas, Kunststoff, Notaus-Kappe) nach
+  Planarium `Sources/Planarium/StudioMaterials.swift` und
+  `HelmutChannelSurface.swift`; Farbwerte nach FIRSTofFIFTH
+  `Docs/GUI_DESIGN_SYSTEM.md`.
+- `Sources/HarmonyEngine3D/ControlsOverlay.swift` (`PS5Diagram`):
+  Gehäuseumriss, Tastenlage und Lichtführung nach Planarium
+  `Sources/Planarium/ControllerStageView.swift`.
+- `Sources/HarmonyEngine3D/ChannelStripPanel.swift` (`StudioSlotRow`):
+  Gestaltung nach Planarium `StudioInsertRow`.

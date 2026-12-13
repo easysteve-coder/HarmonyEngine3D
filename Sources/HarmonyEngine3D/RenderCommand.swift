@@ -18,12 +18,17 @@ import HarmonyShared
 // gelockte RenderCommandQueue unten löst.
 
 enum RenderCommand {
-    case switchNetwork(ChordNetwork, isCurated: Bool, filename: String)
+    /// `index`: Netz der Definitionsliste, das die Szene danach als gezeigt
+    /// bestätigt; `nil` = Ersatz/unbekannt (nicht speicherbar).
+    case switchNetwork(ChordNetwork, isCurated: Bool, filename: String, index: Int? = nil)
     case reload
     case lightingUpdate
     case edgeRebuild
     case visibilityRebuild
     case cameraReset(simd_float3)
+    /// L1/R1 am Controller: Melodie-Preset um `delta` weiter (R8-0a). Kommt
+    /// von Main; `interactionRuntime` gehört allein dem Render-Thread.
+    case melodyPresetStep(Int)
 }
 
 // MARK: – RenderCommandQueue
@@ -52,5 +57,57 @@ final class RenderCommandQueue {
         commands.removeAll()
         lock.unlock()
         return drained
+    }
+}
+
+// MARK: – RenderCommandPhase / RenderCommandSchedule
+//
+// R8-0a (Codex-Befund 21.11.2026): Früher drainte jede der drei Frame-Phasen
+// die gemeinsame Main-Inbox und stellte nicht fällige Befehle HINTEN wieder
+// ein. Ein zwischen Drain und Wiedereinstellen von Main eingereihter Befehl
+// überholte so einen älteren (L1/R1 oder zwei Netzwechsel vertauscht).
+//
+// Jetzt gilt:
+//   - Die Inbox (`RenderCommandQueue`) wird genau einmal pro Frame in
+//     `HarmonyScene.beginFrame()` abgeholt — VOR dem Lesen der
+//     Einstellungskopie, damit jeder abgeholte Befehl mit einer Kopie läuft,
+//     die mindestens so neu ist wie seine Einreihung.
+//   - Innerhalb des Frames arbeitet die Szene nur mit dieser render-lokalen,
+//     geordneten Liste. Nicht fällige Befehle behalten ihren Platz, Befehle
+//     aus Kaskaden (z. B. reload → visibilityRebuild) kommen hinten dazu.
+
+enum RenderCommandPhase { case top, postChunks, end }
+
+extension RenderCommand {
+    /// Phase, in der der Befehl angewendet wird (Begründung bei drainRenderCommands).
+    var phase: RenderCommandPhase {
+        switch self {
+        case .switchNetwork, .reload, .lightingUpdate, .cameraReset, .melodyPresetStep: return .top
+        case .edgeRebuild:       return .postChunks
+        case .visibilityRebuild: return .end
+        }
+    }
+}
+
+/// Render-lokale, geordnete Befehlsliste eines Frames. Nicht thread-sicher —
+/// gehört allein dem Render-Thread (bzw. dem Aufbau vor dem ersten Frame).
+struct RenderCommandSchedule {
+    private(set) var pending: [RenderCommand] = []
+
+    mutating func admit(_ commands: [RenderCommand]) {
+        pending.append(contentsOf: commands)
+    }
+
+    /// Entnimmt alle für `phase` fälligen Befehle in Reihenfolge; die übrigen
+    /// behalten ihre relative Reihenfolge und ihren Platz vor später
+    /// zugelassenen Befehlen.
+    mutating func take(phase: RenderCommandPhase) -> [RenderCommand] {
+        var due: [RenderCommand] = []
+        var rest: [RenderCommand] = []
+        for command in pending {
+            if command.phase == phase { due.append(command) } else { rest.append(command) }
+        }
+        pending = rest
+        return due
     }
 }

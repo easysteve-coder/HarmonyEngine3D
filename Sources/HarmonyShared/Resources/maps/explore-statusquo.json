@@ -1,0 +1,262 @@
+{
+  "edges" : [
+    {
+      "directed" : true,
+      "id" : "A->Bm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "Bm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "A->D",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A",
+      "target" : "D",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "D->A",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "D",
+      "target" : "A",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "A->E",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "E",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "E->A",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "E",
+      "target" : "A",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "G->A",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G",
+      "target" : "A",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bm-D",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "relMajMin",
+        "commonTone"
+      ],
+      "source" : "Bm",
+      "target" : "D",
+      "weight" : 0.75
+    },
+    {
+      "directed" : true,
+      "id" : "Bm->E",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "ii-V"
+      ],
+      "source" : "Bm",
+      "target" : "E",
+      "weight" : 0.9
+    },
+    {
+      "directed" : true,
+      "id" : "E->Bm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "E",
+      "target" : "Bm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bm-G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bm",
+      "target" : "G",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "D->E",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "D",
+      "target" : "E",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "D->G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "D",
+      "target" : "G",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "G->D",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G",
+      "target" : "D",
+      "weight" : 0.85
+    }
+  ],
+  "id" : "explore-statusquo",
+  "layers" : [
+    {
+      "id" : "explore",
+      "name" : "Explore",
+      "relationTypes" : [
+        "V-I",
+        "ii-V",
+        "relMajMin",
+        "commonTone",
+        "curated"
+      ]
+    }
+  ],
+  "name" : "Status Quo",
+  "nodes" : [
+    {
+      "function" : "ambiguous",
+      "id" : "A",
+      "midiNotes" : [
+        69,
+        73,
+        76
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bm",
+      "midiNotes" : [
+        71,
+        74,
+        78
+      ],
+      "root" : 71,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "D",
+      "midiNotes" : [
+        62,
+        66,
+        69
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "E",
+      "midiNotes" : [
+        64,
+        68,
+        71
+      ],
+      "root" : 64,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "G",
+      "midiNotes" : [
+        67,
+        71,
+        74
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    }
+  ],
+  "schemaVersion" : "1.1"
+}

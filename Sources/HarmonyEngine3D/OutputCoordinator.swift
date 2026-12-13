@@ -13,6 +13,14 @@ struct OutputConfig {
     let bassVelocity:     Int     // MIDI-Velocity Bass-Kanal (0…127)
 }
 
+extension OutputConfig {
+    init(_ midi: MIDIConfig) {
+        self.init(chordOctaveShift: midi.chordOctaveShift,
+                  chordVelocity:    Int(midi.chordVelocity),
+                  bassVelocity:     Int(midi.bassVelocity))
+    }
+}
+
 // MARK: – OutputCoordinator
 //
 // Einzige Stelle im System, an der HarmonyScene-Events und GamepadController-Events
@@ -21,8 +29,12 @@ struct OutputConfig {
 // Initialisiert werden:
 //   - scene:            Quelle aller Harmonie-Events
 //   - flightController: Empfänger von HUD-Updates
-//   - output:           AudioOutput (MIDIManager oder AudioEngine)
+//   - ledger:           Notenbuch vor dem AudioOutput (R8-0b). Die Szene schreibt
+//                       über `port(.scene)`, das Gamepad über `port(.gamepad)`;
+//                       △ und stopAll sind der globale Schnitt `panic()`.
 //   - config:           Closure, die beim Event-Zeitpunkt den aktuellen OutputConfig liefert
+//                       (nur noch für den CH3-Stickpfad auf Main; Szenen-Events
+//                       CH0/CH1 nehmen die Frame-Kopie der Szene, R8-0a)
 //
 // App-Level-Aktionen (Gamepad-Navigation, UI-Toggle) werden als Closures
 // von AppModel nach der Initialisierung gesetzt.
@@ -53,7 +65,12 @@ final class OutputCoordinator {
 
     private let scene:            HarmonyScene
     private let flightController: FlightController
-    private let output:           AudioOutput
+    private let ledger:           NoteLedger
+    private let sceneNotes:       NotePort
+    /// CH0/CH1 der Szene laufen über den Rasterplaner (R8-2c); bei Raster
+    /// `off` reicht er im selben Thread ans Buch durch.
+    private let planner:          ScenePlanner
+    private let padNotes:         NotePort
     private let config:           () -> OutputConfig
 
     // App-level state mutations – werden von AppModel gesetzt.
@@ -71,14 +88,47 @@ final class OutputCoordinator {
     init(
         scene:            HarmonyScene,
         flightController: FlightController,
-        output:           AudioOutput,
+        ledger:           NoteLedger,
+        planner:          ScenePlanner,
         config:           @escaping () -> OutputConfig
     ) {
+        self.planner          = planner
         self.scene            = scene
         self.flightController = flightController
-        self.output           = output
+        self.ledger           = ledger
+        self.sceneNotes       = ledger.port(for: .scene)
+        self.padNotes         = ledger.port(for: .gamepad)
         self.config           = config
+    }
+
+    // MARK: – Lebenszyklus je Welt (R8-UI-3)
+    //
+    // Aufbau bindet nichts: ein Kandidat für einen Weltwechsel bleibt ohne
+    // Wirkung, bis `activate()` die Szenen- und Gamepad-Callbacks setzt.
+    // `deactivate()` entwertet alles, was noch unterwegs ist — jeder Callback
+    // und jeder eingereihte Main-Job prüft `isActive` (gesperrt: Szenen-
+    // Callbacks kommen vom Render-Thread, Gamepad und HUD-Jobs von Main).
+
+    private let active = LockedValue(false)
+    var isActive: Bool { active.get() }
+
+    func activate() {
+        active.set(true)
         setupBindings()
+    }
+
+    func deactivate() {
+        active.set(false)
+    }
+
+    /// Main-Job, der nach `deactivate` nichts mehr bewirkt.
+    private func onMain(after delay: Double = 0, _ body: @escaping () -> Void) {
+        let job = { [weak self] in
+            guard let self, self.isActive else { return }
+            body()
+        }
+        if delay > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: job) }
+        else { DispatchQueue.main.async(execute: job) }
     }
 
     // MARK: – Alle Verdrahtungen
@@ -94,13 +144,13 @@ final class OutputCoordinator {
 
         // ── CH 0: Akkord-Kugeln ────────────────────────────────────────────
         scene.onChordActivated = { [weak self] chord in
-            guard let self else { return }
+            guard let self, self.isActive else { return }
             let tonesArray = chord.midiNotes.map { Self.noteNameShort($0) }
             // Guard: ChordMapping nur setzen wenn Töne vorhanden.
             // Leere midiNotes (z. B. defekte ChordData) → kein Update, altes Mapping bleibt.
             guard !tonesArray.isEmpty else { return }
             let mapping = ChordMapping(name: chord.name, tones: tonesArray)
-            DispatchQueue.main.async {
+            self.onMain {
                 // soundingChordName: klingender Akkord (wird bei Deaktivierung geleert).
                 self.flightController.soundingChordName = chord.name
                 // mappingChord: atomares Update – Name und Töne immer gemeinsam.
@@ -109,20 +159,21 @@ final class OutputCoordinator {
             }
             // Noten kommen von HarmonyScene bereits oktavverschoben (Phase 3.9.1a) –
             // OutputCoordinator wendet chordOctaveShift hier nicht mehr an.
-            let cfg = self.config()
+            // Render-Thread: Velocity aus der Frame-Kopie der Szene (R8-0a).
+            let cfg = OutputConfig(self.scene.settings.midi)
             let vel = UInt8(max(0, min(cfg.chordVelocity, 127)))
-            for raw in chord.midiNotes {
-                let n = UInt8(max(0, min(raw, 127)))
-                self.output.noteOn(channel: 0, note: n, velocity: vel)
-            }
+            // Ein Akkord ist ein Schnitt im Notenbuch (Panic trifft ihn ganz
+            // oder gar nicht, R8-0b).
+            let notes = chord.midiNotes.map { UInt8(max(0, min($0, 127))) }
+            self.planner.noteOn(channel: 0, notes: notes, velocity: vel)
             // v1-Netzwerkmodell: GraphEngine-Hook aufrufen (rein beobachtend).
             // Kein Einfluss auf Akkordauswahl, Trigger oder Audio.
             self.onGraphHook?(chord.name)
         }
 
         scene.onChordDeactivated = { [weak self] chord in
-            guard let self else { return }
-            DispatchQueue.main.async {
+            guard let self, self.isActive else { return }
+            self.onMain {
                 // Nur soundingChordName leeren – mappingChord* bleiben als CH3-Quelle erhalten.
                 if self.flightController.soundingChordName == chord.name {
                     self.flightController.soundingChordName = ""
@@ -131,26 +182,25 @@ final class OutputCoordinator {
             }
             // CH0: noteOff pro Note – chord.midiNotes trägt bereits die exakten,
             // beim NoteOn gesendeten (oktavverschobenen) Notennummern (Phase 3.9.1a).
-            for raw in chord.midiNotes {
-                let n = UInt8(max(0, min(raw, 127)))
-                self.output.noteOff(channel: 0, note: n)
-            }
+            let notes = chord.midiNotes.map { UInt8(max(0, min($0, 127))) }
+            self.planner.noteOff(channel: 0, notes: notes)
         }
 
         // ── CH 1: Bass-Portale ─────────────────────────────────────────────
         scene.onBassNoteOn = { [weak self] note in
-            guard let self else { return }
-            DispatchQueue.main.async { self.flightController.ch1Active = true }
+            guard let self, self.isActive else { return }
+            self.onMain { self.flightController.ch1Active = true }
             // Note kommt von HarmonyScene bereits oktavverschoben (Phase 3.9.1a).
-            let cfg = self.config()
+            // Render-Thread: Velocity aus der Frame-Kopie der Szene (R8-0a).
+            let cfg = OutputConfig(self.scene.settings.midi)
             let n   = UInt8(max(0, min(note, 127)))
             let vel = UInt8(max(0, min(cfg.bassVelocity, 127)))
-            self.output.noteOn(channel: 1, note: n, velocity: vel)
+            self.planner.noteOn(channel: 1, notes: [n], velocity: vel)
         }
 
         scene.onBassNoteOff = { [weak self] note in
-            guard let self else { return }
-            DispatchQueue.main.async { self.flightController.ch1Active = false }
+            guard let self, self.isActive else { return }
+            self.onMain { self.flightController.ch1Active = false }
 
             // CH1 – Symmetrisches noteOff (Zielzustand).
             //
@@ -159,59 +209,59 @@ final class OutputCoordinator {
             // kein erneutes Anwenden von bassOctaveShift hier, da sich der Wert
             // seit dem NoteOn geändert haben könnte. Kein Tracking im Coordinator.
             let n = UInt8(max(0, min(note, 127)))
-            self.output.noteOff(channel: 1, note: n)
+            self.planner.noteOff(channel: 1, notes: [n])
         }
 
         // ── CH 2: Melodie-Wolken ───────────────────────────────────────────
         scene.onMelodyNoteWithVelocity = { [weak self] note, velocity in
-            guard let self else { return }
-            DispatchQueue.main.async {
+            guard let self, self.isActive else { return }
+            self.onMain {
                 self.flightController.ch2Active = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                self.onMain(after: 0.3) {
                     self.flightController.ch2Active = false
                 }
             }
             let n = UInt8(max(0, min(note, 127)))
-            self.output.noteOn(channel: 2, note: n, velocity: velocity)
+            self.sceneNotes.noteOn(channel: 2, note: n, velocity: velocity)
         }
 
         scene.onMelodyNoteOff = { [weak self] note in
-            guard let self else { return }
+            guard let self, self.isActive else { return }
             // CH2 – Symmetrisches noteOff (Zielzustand).
             //
             // Die Notennummer kommt direkt aus MelodyEngine.stop() via HarmonyScene.
             // Kein Tracking im Coordinator. Gleiche Semantik wie CH1.
             // Ersetzt die frühere allNotesOff(channel: 2)-Zwischenlösung vollständig.
             let n = UInt8(max(0, min(note, 127)))
-            self.output.noteOff(channel: 2, note: n)
+            self.sceneNotes.noteOff(channel: 2, note: n)
         }
 
         // ── Melodie-Preset-Name → HUD ──────────────────────────────────────
         scene.onMelodyPresetChanged = { [weak self] name in
-            guard let self else { return }
-            DispatchQueue.main.async { self.flightController.melodyPresetName = name }
+            guard let self, self.isActive else { return }
+            self.onMain { self.flightController.melodyPresetName = name }
         }
 
         // ── Annäherungs-Radar → HUD ───────────────────────────────────────
         scene.onNearestChord = { [weak self] label, prox in
-            guard let self else { return }
-            DispatchQueue.main.async {
+            guard let self, self.isActive else { return }
+            self.onMain {
                 self.flightController.approachChordLabel = label
                 self.flightController.approachChordProx  = prox
             }
         }
 
         scene.onNearestPortal = { [weak self] label, prox in
-            guard let self else { return }
-            DispatchQueue.main.async {
+            guard let self, self.isActive else { return }
+            self.onMain {
                 self.flightController.approachBassLabel = label
                 self.flightController.approachBassProx  = prox
             }
         }
 
         scene.onNearestCloud = { [weak self] _, prox in
-            guard let self else { return }
-            DispatchQueue.main.async {
+            guard let self, self.isActive else { return }
+            self.onMain {
                 self.flightController.approachMelodyProx = prox
             }
         }
@@ -223,34 +273,35 @@ final class OutputCoordinator {
         let gp = GamepadController.shared
 
         // ── Melodie-Preset (L1 / R1) ──────────────────────────────────────
-        gp.onMelodyNext = { [weak scene] in scene?.nextMelodyPreset() }
-        gp.onMelodyPrev = { [weak scene] in scene?.prevMelodyPreset() }
+        // Nur einreihen: der Render-Thread besitzt den Melodie-Zustand (R8-0a).
+        gp.onMelodyNext = { [weak self] in guard let self, self.isActive else { return }; self.scene.requestMelodyPresetStep(+1) }
+        gp.onMelodyPrev = { [weak self] in guard let self, self.isActive else { return }; self.scene.requestMelodyPresetStep(-1) }
 
         // ── D-Pad oben: Bass-Mode Toggle (delegiert an AppModel) ──────────
-        gp.onBassToggle = { [weak self] in self?.onBassToggle() }
+        gp.onBassToggle = { [weak self] in guard let self, self.isActive else { return }; self.onBassToggle() }
 
         // ── D-Pad links/rechts: Netzwerk wechseln (delegiert an AppModel) ─
-        gp.onNetworkPrev = { [weak self] in self?.onNetworkPrev() }
-        gp.onNetworkNext = { [weak self] in self?.onNetworkNext() }
+        gp.onNetworkPrev = { [weak self] in guard let self, self.isActive else { return }; self.onNetworkPrev() }
+        gp.onNetworkNext = { [weak self] in guard let self, self.isActive else { return }; self.onNetworkNext() }
 
-        // ── △ Dreieck: All Notes Off ───────────────────────────────────────
+        // ── △ Dreieck: Panic über alle Quellen (R8-0b) ────────────────────
         gp.onAllNotesOff = { [weak self] in
-            self?.output.allNotesOff()
+            self?.ledger.panicHoldingSilence()
         }
 
         // ── OPTIONS (☰): Steuerungsübersicht (delegiert an AppModel) ──────
-        gp.onToggleHelp = { [weak self] in self?.onToggleHelp() }
+        gp.onToggleHelp = { [weak self] in guard let self, self.isActive else { return }; self.onToggleHelp() }
 
         // ── Linker Stick: Live-Position → HUD ─────────────────────────────
         gp.onLeftStickChanged = { [weak self] sector, _ in
-            guard let self else { return }
-            DispatchQueue.main.async { self.flightController.leftStickSector = sector }
+            guard let self, self.isActive else { return }
+            self.onMain { self.flightController.leftStickSector = sector }
         }
 
         // ── L3: Oktave hoch (momentary) → HUD ────────────────────────────
         gp.onL3Change = { [weak self] pressed in
-            guard let self else { return }
-            DispatchQueue.main.async { self.flightController.stickOctaveUp = pressed }
+            guard let self, self.isActive else { return }
+            self.onMain { self.flightController.stickOctaveUp = pressed }
         }
 
         // ── CH3: Provider setzen (Mapping-Quelle für GamepadController) ──────
@@ -273,28 +324,28 @@ final class OutputCoordinator {
         // GamepadController fixiert die Note beim NoteOn (via chordToneProvider).
         // OutputCoordinator ist reiner Durchreicher — kein Tracking, keine Berechnung.
         gp.onChordTone = { [weak self] _, note, velocity in
-            guard let self else { return }
-            self.output.noteOn(channel: 3, note: note, velocity: velocity)
-            DispatchQueue.main.async {
+            guard let self, self.isActive else { return }
+            self.padNotes.noteOn(channel: 3, note: note, velocity: velocity)
+            self.onMain {
                 self.flightController.ch3Active = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                self.onMain(after: 0.25) {
                     self.flightController.ch3Active = false
                 }
             }
         }
 
         gp.onChordToneOff = { [weak self] _, note in
-            guard let self else { return }
+            guard let self, self.isActive else { return }
             // CH3 – Reiner Durchreicher.
             // Die Note kommt fix von GamepadController (activeChordToneNote beim NoteOn gespeichert).
             // Kein Tracking im Coordinator. Endzustand für CH3.
-            self.output.noteOff(channel: 3, note: note)
+            self.padNotes.noteOff(channel: 3, note: note)
         }
 
         // ── Touchpad → HUD ────────────────────────────────────────────────
         gp.onTouchpadChanged = { [weak self] x, y in
-            guard let self else { return }
-            DispatchQueue.main.async {
+            guard let self, self.isActive else { return }
+            self.onMain {
                 self.flightController.touchpadX = x
                 self.flightController.touchpadY = y
             }
@@ -303,9 +354,10 @@ final class OutputCoordinator {
 
     // MARK: – Hilfsmethoden
 
-    /// All-Notes-Off: direkt aufrufbar (z. B. vom UI-Button)
+    /// Panic über alle Quellen (UI-Button, △): ein Schnitt im Notenbuch,
+    /// schließt die Noten des MIDI-Eingangs ein (R8-0b).
     func stopAll() {
-        output.allNotesOff()
+        ledger.panicHoldingSilence()
     }
 
     // Notennamen für HUD (war static func auf ContentView)

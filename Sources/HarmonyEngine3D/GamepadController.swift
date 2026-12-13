@@ -17,18 +17,32 @@ import Foundation
 //   Unten  → note[2]  (Quinte)
 //   Links  → note[3]  (Septime)
 //   Magnitude (0.4–1.0) → Velocity 50–127
+//
+// ── Thread-Vertrag (R8-0a) ─────────────────────────────────────────────────
+//
+//  Besitzer aller Zustände dieser Klasse ist der Main Thread: Value-Handler
+//  laufen auf der Standard-`handlerQueue` (Main, keine andere zugewiesen),
+//  Anschluss/Abzug werden auf Main umgeleitet, falls die Notification
+//  anderswo ankommt.
+//
+//  Der Render-Thread liest ausschließlich zwei gelockte Kopien:
+//    - `flightInput()`  — Schub, Blick, Bremse (InputProvider)
+//    - `sensorInput()`  — Neigung, Rotation, Sensor vorhanden (nur HUD)
+//  Er greift nie auf `GCController`/`GCMotion` zu.
+//
+//  Handler eines abgelösten Controllers (Wechsel A→B, Abzug) verwerfen ihre
+//  Werte: jeder Handler prüft, ob sein Controller noch der aktuelle ist.
+//
+//  Sensor-CCs (Gyro, Rotation) sendet allein der Motion-Handler, gedrosselt
+//  auf 20 Hz. Vor R8-0a sendete zusätzlich der Renderpfad pro Frame dieselben
+//  CCs — mit anderer Quelle (Beschleunigung statt Schwerkraft auf Bluetooth),
+//  wodurch derselbe CC zwischen zwei Werten springen konnte.
 
 final class GamepadController {
 
     static let shared = GamepadController()
 
-    // ── Flug-Achsen (Rechter Stick + Trigger) ─────────────────────────────
-    private(set) var lookX:     Float = 0   // Yaw    [-1 … +1]
-    private(set) var lookY:     Float = 0   // Pitch  [-1 … +1]
-    private(set) var thrustFwd: Float = 0   // R2     [0 … 1]
-    private(set) var thrustBwd: Float = 0   // L2     [0 … 1]
-    private(set) var braking:      Bool  = false
-    // L3 gedrückt → Chord-Tones +1 Oktave (momentary, solange gedrückt)
+    // L3 gedrückt → Chord-Tones +1 Oktave (bistabil). Nur Main.
     private(set) var stickOctaveUp: Bool = false
 
     // ── Chord-Tone-Callbacks (linker Stick) ──────────────────────────────
@@ -64,39 +78,21 @@ final class GamepadController {
     var onAllNotesOff:   (() -> Void)?        // △ Dreieck-Taste
     var onToggleHelp:    (() -> Void)?        // OPTIONS (☰) – Steuerungsübersicht
     var onL3Change:      ((Bool) -> Void)?    // L3: Oktave hoch (bistabil – Toggle)
-    var onMotionChanged:   ((Float, Float) -> Void)?  // (roll, pitch) -1…+1 für Gyro-HUD
     var onTouchpadChanged: ((Float, Float) -> Void)?  // (x, y) -1…+1 für Touchpad-HUD
 
     let deadzone: Float = 0.12
 
-    /// true wenn c.motion existiert (Controller hat Sensor-Hardware)
-    var motionAvailable: Bool { controller?.motion != nil }
+    /// Drosselung des Sensor-CC-Versands (20 Hz), gegen MIDI-Datenstau.
+    static let sensorCCInterval: TimeInterval = 0.05
 
-    /// Tilt-Vektor für HUD-Libelle.
-    /// DualSense über Bluetooth liefert hasGravityAndUserAcceleration = false →
-    /// nur motion.acceleration (Gesamtbeschleunigung) ist verfügbar.
-    /// Im Ruhezustand ≈ Schwerkraftvektor, perfekt für Libellen-Anzeige.
-    var motionGravity: (x: Float, y: Float)? {
-        guard let m = controller?.motion else { return nil }
-        if m.hasGravityAndUserAcceleration {
-            // Sensor-Fusion verfügbar (USB / neueres Framework)
-            return (x: Float(m.gravity.x), y: Float(m.gravity.y))
-        } else {
-            // DualSense Bluetooth: Gesamtbeschleunigung nutzen
-            let ax = Float(m.acceleration.x)
-            let ay = Float(m.acceleration.y)
-            return (ax != 0 || ay != 0) ? (x: ax, y: ay) : nil
-        }
-    }
+    // ── Gelockte Übergaben an den Render-Thread ───────────────────────────
+    private let stickInput  = LockedValue(FlightStickInput())
+    private let sensorBox   = LockedValue(GamepadSensorInput())
 
-    /// Betrag der Rotationsrate – 0.0=still, 1.0=schnell (~3 rad/s).
-    var motionRotationMagnitude: Float? {
-        guard let m = controller?.motion else { return nil }
-        let r = m.rotationRate
-        return min(1.0, Float(sqrt(r.x*r.x + r.y*r.y + r.z*r.z)) / 3.0)
-    }
+    /// Thread-sicher: Sensor-Stand für das HUD (letzter Motion-Handler-Wert).
+    func sensorInput() -> GamepadSensorInput { sensorBox.get() }
 
-    // ── Interner State ────────────────────────────────────────────────────
+    // ── Interner State (nur Main) ─────────────────────────────────────────
     private var controller:           GCController?
     private var lastChordSector:      Int?   = nil    // Debounce für Chord-Tone
     private var activeChordToneNote:  UInt8? = nil    // CH3-Note, festgelegt beim NoteOn
@@ -116,23 +112,103 @@ final class GamepadController {
     // MARK: – Verbinden
 
     private func connect() {
-        controller = GCController.controllers().first
-        if let c = controller {
-            setupHandlers(c)
-            print("🎮 Gamepad verbunden: \(c.productCategory) – \(c.vendorName ?? "?")")
+        if let c = GCController.controllers().first {
+            adopt(c)
         } else {
             print("🎮 Kein Gamepad gefunden – warte auf Verbindung …")
         }
     }
 
-    @objc private func controllerConnected(_ note: Notification) {
-        guard let c = note.object as? GCController else { return }
-        controller = c; setupHandlers(c)
+    /// Übernimmt `c` als aktuellen Controller. Ein vorher aktiver Controller
+    /// wird zuerst sauber abgelöst (gehaltener CH3-Ton genau einmal gelöst,
+    /// neutrale Flug-/Sensorwerte veröffentlicht).
+    private func adopt(_ c: GCController) {
+        if controller != nil, controller !== c { resetAll() }
+        controller = c
+        sensorBox.set(GamepadSensorInput(motionAvailable: c.motion != nil))
+        setupHandlers(c)
         print("🎮 Gamepad verbunden: \(c.productCategory) – \(c.vendorName ?? "?")")
     }
 
+    @objc private func controllerConnected(_ note: Notification) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.controllerConnected(note) }
+            return
+        }
+        guard let c = note.object as? GCController else { return }
+        adopt(c)
+    }
+
     @objc private func controllerDisconnected(_ note: Notification) {
-        print("🎮 Gamepad getrennt"); controller = nil; resetAll()
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.controllerDisconnected(note) }
+            return
+        }
+        // Nur der aktuelle Controller darf den Zustand löschen; der Abzug eines
+        // abgelösten Geräts ändert nichts (vorher: ungeprüft, Codex-Befund).
+        guard let c = note.object as? GCController, c === controller else { return }
+        print("🎮 Gamepad getrennt")
+        resetAll()
+        controller = nil
+    }
+
+    // MARK: – Linker Stick → CH3
+
+    private func handleLeftStick(x: Float, y: Float) {
+        let mag = sqrt(x*x + y*y)
+
+        if mag < 0.40 {
+            // Stick in Mitte → Off für den aktiven Sektor senden, dann Zustand löschen.
+            if let old = self.lastChordSector, let note = self.activeChordToneNote {
+                self.onChordToneOff?(old, note)
+                self.activeChordToneNote = nil
+            }
+            self.lastChordSector = nil
+            self.onLeftStickChanged?(nil, 0)
+            return
+        }
+
+        let sector = self.dominantSector(x: x, y: y)
+
+        // Live-HUD: immer feuern (auch wenn Sektor gleich bleibt)
+        self.onLeftStickChanged?(sector, mag)
+
+        guard sector != self.lastChordSector else { return }   // kein Doppel-Trigger
+
+        // Sektorwechsel: Off für den alten Sektor vor On für den neuen.
+        if let old = self.lastChordSector, let note = self.activeChordToneNote {
+            self.onChordToneOff?(old, note)
+            self.activeChordToneNote = nil
+        }
+        self.lastChordSector = sector
+
+        // Note beim NoteOn fixieren: Provider jetzt abrufen (nicht beim Off).
+        // Velocity: Magnitude 0.4–1.0 → 50–127
+        let vel = UInt8(50 + Int(((mag - 0.4) / 0.6).clamped(to: 0...1) * 77))
+        if let notes = self.chordToneProvider?(), !notes.isEmpty {
+            let note = notes[min(sector, notes.count - 1)]
+            self.activeChordToneNote = note
+            self.onChordTone?(sector, note, vel)
+        }
+    }
+
+    /// Weltwechsel (R8-UI-3, nach Panic): die gespeicherte CH3-Note ist
+    /// gelöst, der Sektor vergessen; ein gehaltener Stick wird sofort neu
+    /// ausgewertet (neue Welt, neuer Akkordton) statt bis zur nächsten
+    /// Bewegung stumm zu bleiben. Kein Off: Panic hat die Note schon gelöst.
+    func restartChordTone() {
+        precondition(Thread.isMainThread)
+        activeChordToneNote = nil
+        lastChordSector = nil
+        if let stick = controller?.extendedGamepad?.leftThumbstick {
+            handleLeftStick(x: stick.xAxis.value, y: stick.yAxis.value)
+        }
+    }
+
+    /// true, wenn `c` noch der aktuelle Controller ist. Handler eines
+    /// abgelösten Controllers verwerfen damit ihre Werte.
+    private func isCurrent(_ c: GCController?) -> Bool {
+        c != nil && c === controller
     }
 
     // MARK: – Handler registrieren
@@ -143,59 +219,31 @@ final class GamepadController {
         }
 
         // ── Linker Stick → Chord-Tones ────────────────────────────────────
-        pad.leftThumbstick.valueChangedHandler = { [weak self] _, x, y in
-            guard let self else { return }
-            let mag = sqrt(x*x + y*y)
-
-            if mag < 0.40 {
-                // Stick in Mitte → Off für den aktiven Sektor senden, dann Zustand löschen.
-                if let old = self.lastChordSector, let note = self.activeChordToneNote {
-                    self.onChordToneOff?(old, note)
-                    self.activeChordToneNote = nil
-                }
-                self.lastChordSector = nil
-                self.onLeftStickChanged?(nil, 0)
-                return
-            }
-
-            let sector = self.dominantSector(x: x, y: y)
-
-            // Live-HUD: immer feuern (auch wenn Sektor gleich bleibt)
-            self.onLeftStickChanged?(sector, mag)
-
-            guard sector != self.lastChordSector else { return }   // kein Doppel-Trigger
-
-            // Sektorwechsel: Off für den alten Sektor vor On für den neuen.
-            if let old = self.lastChordSector, let note = self.activeChordToneNote {
-                self.onChordToneOff?(old, note)
-                self.activeChordToneNote = nil
-            }
-            self.lastChordSector = sector
-
-            // Note beim NoteOn fixieren: Provider jetzt abrufen (nicht beim Off).
-            // Velocity: Magnitude 0.4–1.0 → 50–127
-            let vel = UInt8(50 + Int(((mag - 0.4) / 0.6).clamped(to: 0...1) * 77))
-            if let notes = self.chordToneProvider?(), !notes.isEmpty {
-                let note = notes[min(sector, notes.count - 1)]
-                self.activeChordToneNote = note
-                self.onChordTone?(sector, note, vel)
-            }
+        pad.leftThumbstick.valueChangedHandler = { [weak self, weak c] _, x, y in
+            guard let self, self.isCurrent(c) else { return }
+            self.handleLeftStick(x: x, y: y)
         }
 
         // ── Rechter Stick → Blickrichtung ─────────────────────────────────
-        pad.rightThumbstick.valueChangedHandler = { [weak self] _, x, y in
-            guard let self else { return }
-            self.lookX = self.apply(deadzone: x)
-            self.lookY = self.apply(deadzone: y)
+        pad.rightThumbstick.valueChangedHandler = { [weak self, weak c] _, x, y in
+            guard let self, self.isCurrent(c) else { return }
+            let lx = self.apply(deadzone: x), ly = self.apply(deadzone: y)
+            self.stickInput.mutate { $0.lookX = lx; $0.lookY = ly }
         }
 
         // ── Trigger: Schub ────────────────────────────────────────────────
-        pad.rightTrigger.valueChangedHandler = { [weak self] _, v, _ in self?.thrustFwd = v }
-        pad.leftTrigger.valueChangedHandler  = { [weak self] _, v, _ in self?.thrustBwd = v }
+        pad.rightTrigger.valueChangedHandler = { [weak self, weak c] _, v, _ in
+            guard let self, self.isCurrent(c) else { return }
+            self.stickInput.mutate { $0.thrustFwd = v }
+        }
+        pad.leftTrigger.valueChangedHandler  = { [weak self, weak c] _, v, _ in
+            guard let self, self.isCurrent(c) else { return }
+            self.stickInput.mutate { $0.thrustBwd = v }
+        }
 
         // ── L3: Chord-Tone Oktave +1 (bistabil – Toggle) ─────────────────
-        pad.leftThumbstickButton?.valueChangedHandler = { [weak self] _, _, pressed in
-            guard let self else { return }
+        pad.leftThumbstickButton?.valueChangedHandler = { [weak self, weak c] _, _, pressed in
+            guard let self, self.isCurrent(c) else { return }
             if pressed {
                 self.stickOctaveUp.toggle()
                 self.onL3Change?(self.stickOctaveUp)
@@ -203,36 +251,52 @@ final class GamepadController {
         }
 
         // ── R3: Vollbremse ────────────────────────────────────────────────
-        pad.rightThumbstickButton?.valueChangedHandler = { [weak self] _, _, pressed in
-            self?.braking = pressed
+        pad.rightThumbstickButton?.valueChangedHandler = { [weak self, weak c] _, _, pressed in
+            guard let self, self.isCurrent(c) else { return }
+            self.stickInput.mutate { $0.braking = pressed }
         }
 
         // ── L1 / R1: Melodie-Preset ───────────────────────────────────────
-        pad.leftShoulder.valueChangedHandler  = { [weak self] _, _, p in if p { self?.onMelodyPrev?() } }
-        pad.rightShoulder.valueChangedHandler = { [weak self] _, _, p in if p { self?.onMelodyNext?() } }
+        pad.leftShoulder.valueChangedHandler  = { [weak self, weak c] _, _, p in
+            guard let self, self.isCurrent(c), p else { return }
+            self.onMelodyPrev?()
+        }
+        pad.rightShoulder.valueChangedHandler = { [weak self, weak c] _, _, p in
+            guard let self, self.isCurrent(c), p else { return }
+            self.onMelodyNext?()
+        }
 
         // ── D-Pad oben: Bass-Mode Toggle ──────────────────────────────────
-        pad.dpad.up.valueChangedHandler = { [weak self] _, _, pressed in
-            if pressed { self?.onBassToggle?() }
+        pad.dpad.up.valueChangedHandler = { [weak self, weak c] _, _, pressed in
+            guard let self, self.isCurrent(c), pressed else { return }
+            self.onBassToggle?()
         }
         // ── D-Pad links/rechts: Netzwerk wechseln ─────────────────────────
-        pad.dpad.left.valueChangedHandler  = { [weak self] _, _, p in if p { self?.onNetworkPrev?() } }
-        pad.dpad.right.valueChangedHandler = { [weak self] _, _, p in if p { self?.onNetworkNext?() } }
+        pad.dpad.left.valueChangedHandler  = { [weak self, weak c] _, _, p in
+            guard let self, self.isCurrent(c), p else { return }
+            self.onNetworkPrev?()
+        }
+        pad.dpad.right.valueChangedHandler = { [weak self, weak c] _, _, p in
+            guard let self, self.isCurrent(c), p else { return }
+            self.onNetworkNext?()
+        }
 
         // ── △ Dreieck: All Notes Off ───────────────────────────────────────
-        pad.buttonY.valueChangedHandler = { [weak self] _, _, pressed in
-            if pressed { self?.onAllNotesOff?() }
+        pad.buttonY.valueChangedHandler = { [weak self, weak c] _, _, pressed in
+            guard let self, self.isCurrent(c), pressed else { return }
+            self.onAllNotesOff?()
         }
 
         // ── OPTIONS (☰): Steuerungsübersicht ein/ausblenden ───────────────
-        pad.buttonMenu.valueChangedHandler = { [weak self] _, _, pressed in
-            if pressed { self?.onToggleHelp?() }
+        pad.buttonMenu.valueChangedHandler = { [weak self, weak c] _, _, pressed in
+            guard let self, self.isCurrent(c), pressed else { return }
+            self.onToggleHelp?()
         }
 
         // ── Touchpad X/Y → MIDI CC (via physicalInputProfile) ───────────────
         if let dualSense = c.physicalInputProfile as? GCDualSenseGamepad {
-            dualSense.touchpadPrimary.valueChangedHandler = { [weak self] (_, x, y) in
-                guard let self else { return }
+            dualSense.touchpadPrimary.valueChangedHandler = { [weak self, weak c] (_, x, y) in
+                guard let self, self.isCurrent(c) else { return }
                 // HUD immer aktualisieren
                 self.onTouchpadChanged?(Float(x), Float(y))
                 // Swipe-Erkennung für Netzwerkwechsel (alternativ zu D-Pad)
@@ -249,8 +313,8 @@ final class GamepadController {
                 // MIDI nur wenn aktiv
                 let s = AppSettings.shared
                 guard s.midi.sensorEnabled, s.midi.touchpadEnabled else { return }
-                let xCC = max(0, min(127, Int((Float(x) + 1.0) / 2.0 * 127.0)))
-                let yCC = max(0, min(127, Int((Float(y) + 1.0) / 2.0 * 127.0)))
+                let xCC = Self.sensorCCValue(Float(x))
+                let yCC = Self.sensorCCValue(Float(y))
                 MIDIManager.shared.sendCC(channel: s.midi.sensorMidiChannel, cc: s.midi.touchpadXCC, value: xCC)
                 MIDIManager.shared.sendCC(channel: s.midi.sensorMidiChannel, cc: s.midi.touchpadYCC, value: yCC)
             }
@@ -259,37 +323,77 @@ final class GamepadController {
             print("👆 Kein DualSense-Profil – Touchpad nicht verfügbar")
         }
 
-        // ── GCMotion: Gyro-Tilt → MIDI CC ────────────────────────────────
-        //  Benutzt Schwerkraft-Vektor (gravity) für stabile Winkel:
-        //    gravity.x  ≈  Tilt links/rechts  (-1 … +1)
-        //    gravity.y  ≈  Tilt vor/zurück     (-1 … +1)
-        //  Throttle auf 20 Hz um MIDI-Datenstau zu vermeiden.
+        // ── GCMotion: Neigung + Rotation → HUD-Kopie, gedrosselt → MIDI CC ──
+        //  Zuerst wird die Sensor-Kopie für Flug/HUD veröffentlicht (jeder
+        //  Handler-Aufruf), erst danach greift die 20-Hz-Drossel für die CCs.
         if let motion = c.motion {
             motion.sensorsActive = true
             print("🔄 GCMotion verfügbar – sensorsActive gesetzt")
-            motion.valueChangedHandler = { [weak self] m in
-                guard let self else { return }
-                let s = AppSettings.shared
+            motion.valueChangedHandler = { [weak self, weak c] m in
+                guard let self, self.isCurrent(c) else { return }
+                let tilt = Self.tilt(
+                    hasGravity:   m.hasGravityAndUserAcceleration,
+                    gravity:      SIMD2(Float(m.gravity.x), Float(m.gravity.y)),
+                    acceleration: SIMD2(Float(m.acceleration.x), Float(m.acceleration.y))
+                )
+                let r = m.rotationRate
+                let rotation = Self.rotationMagnitude(Float(r.x), Float(r.y), Float(r.z))
+                self.sensorBox.set(GamepadSensorInput(
+                    motionAvailable: true, tilt: tilt, rotationMagnitude: rotation
+                ))
+
                 let now = Date()
-                guard now.timeIntervalSince(self.lastMotionSend) >= 0.05 else { return }
+                guard now.timeIntervalSince(self.lastMotionSend) >= Self.sensorCCInterval else { return }
                 self.lastMotionSend = now
-                let sens  = Float(s.midi.gyroSensitivity)
-                let roll  = max(-1.0, min(1.0, Float(m.gravity.x) * sens))
-                let pitch = max(-1.0, min(1.0, Float(m.gravity.y) * sens))
-                // HUD immer aktualisieren (unabhängig von sensorEnabled)
-                self.onMotionChanged?(roll, pitch)
-                // MIDI CC nur senden wenn Sensor aktiviert
-                guard s.midi.sensorEnabled, s.midi.gyroEnabled else { return }
-                let rollCC  = max(0, min(127, Int((roll  + 1.0) / 2.0 * 127.0)))
-                let pitchCC = max(0, min(127, Int((pitch + 1.0) / 2.0 * 127.0)))
-                MIDIManager.shared.sendCC(channel: s.midi.sensorMidiChannel, cc: s.midi.gyroRollCC,  value: rollCC)
-                MIDIManager.shared.sendCC(channel: s.midi.sensorMidiChannel, cc: s.midi.gyroPitchCC, value: pitchCC)
+                let midi = AppSettings.shared.midi
+                for cc in Self.sensorCCs(tilt: tilt, rotationMagnitude: rotation, config: MidiRuntimeConfigSnapshot(midi)) {
+                    MIDIManager.shared.sendCC(channel: midi.sensorMidiChannel, cc: cc.cc, value: cc.value)
+                }
             }
             print("🔄 Motion-Sensor aktiv: Gyro + Beschleunigung verfügbar")
         } else {
             print("⚠️  c.motion ist nil – Gyro nicht verfügbar (USB-Kabel statt Bluetooth?)")
             print("    Controller: \(c.productCategory) / \(c.vendorName ?? "?")")
         }
+    }
+
+    // MARK: – Sensorberechnung (rein, testbar)
+
+    /// Neigungsvektor für HUD und Gyro-CC. Sensor-Fusion (USB/neueres
+    /// Framework) liefert die Schwerkraft; DualSense über Bluetooth liefert
+    /// `hasGravityAndUserAcceleration == false`, dann ist die Gesamt-
+    /// beschleunigung im Ruhezustand ≈ Schwerkraft. Nullvektor → kein Wert.
+    static func tilt(hasGravity: Bool, gravity: SIMD2<Float>, acceleration: SIMD2<Float>) -> SIMD2<Float>? {
+        if hasGravity { return gravity }
+        return (acceleration.x != 0 || acceleration.y != 0) ? acceleration : nil
+    }
+
+    /// Betrag der Rotationsrate – 0.0 = still, 1.0 = schnell (~3 rad/s).
+    static func rotationMagnitude(_ x: Float, _ y: Float, _ z: Float) -> Float {
+        min(1.0, sqrt(x*x + y*y + z*z) / 3.0)
+    }
+
+    /// Bipolarer Wert −1…+1 → CC 0…127.
+    static func sensorCCValue(_ v: Float) -> Int {
+        max(0, min(127, Int((v + 1.0) / 2.0 * 127.0)))
+    }
+
+    /// Sensor-CCs eines Motion-Takts. Gyro und Rotation haben je einen eigenen
+    /// Schalter; Rotation scheitert nicht an fehlendem Neigungswert.
+    static func sensorCCs(tilt: SIMD2<Float>?, rotationMagnitude: Float,
+                          config: MidiRuntimeConfigSnapshot) -> [(cc: Int, value: Int)] {
+        guard config.sensorEnabled else { return [] }
+        var out: [(cc: Int, value: Int)] = []
+        if config.gyroEnabled, let t = tilt {
+            let roll  = max(-1.0, min(1.0, t.x * config.gyroSensitivity))
+            let pitch = max(-1.0, min(1.0, t.y * config.gyroSensitivity))
+            out.append((config.gyroRollCC,  sensorCCValue(roll)))
+            out.append((config.gyroPitchCC, sensorCCValue(pitch)))
+        }
+        if config.rotationEnabled {
+            out.append((config.rotationCC, max(0, min(127, Int(rotationMagnitude * 127.0)))))
+        }
+        return out
     }
 
     // MARK: – Hilfsfunktionen
@@ -308,31 +412,38 @@ final class GamepadController {
         abs(value) < deadzone ? 0 : value
     }
 
+    /// Neutralzustand bei Abzug oder Wechsel: gehaltener CH3-Ton genau einmal
+    /// mit der beim On fixierten Note gelöst, Flug- und Sensorkopie neutral.
     private func resetAll() {
-        lookX = 0; lookY = 0
-        thrustFwd = 0; thrustBwd = 0
-        braking = false
+        stickInput.set(FlightStickInput())
+        sensorBox.set(GamepadSensorInput())
         stickOctaveUp = false   // Toggle zurücksetzen beim Trennen
         onL3Change?(false)
-        // Off für aktiven Chord-Ton senden (mit Sektor + fixierter Note), bevor Zustand gelöscht wird.
         if let old = lastChordSector, let note = activeChordToneNote {
             onChordToneOff?(old, note)
         }
         lastChordSector     = nil
         activeChordToneNote = nil
+        touchpadSwipeFired  = false
     }
 }
 
-// MARK: – InputProvider-Conformance
-//
-// Alle fünf Protokoll-Properties existieren bereits (thrustFwd, thrustBwd,
-// lookX, lookY, braking) – keine zusätzlichen Wrapper nötig.
-//
-// Bewusst NICHT im Protokoll: Sensor-Telemetrie (motionGravity,
-// motionRotationMagnitude, motionAvailable) und Audio-Callbacks –
-// das gehört nicht zur Flugsteuerungs-Schnittstelle.
+// MARK: – GamepadSensorInput
 
-extension GamepadController: InputProvider {}
+/// Sensor-Stand des aktuellen Controllers, gelockt an den Render-Thread
+/// übergeben (nur HUD; CCs sendet der Motion-Handler selbst).
+struct GamepadSensorInput: Equatable {
+    var motionAvailable:   Bool = false
+    var tilt:              SIMD2<Float>? = nil
+    var rotationMagnitude: Float? = nil
+}
+
+// MARK: – InputProvider-Conformance
+
+extension GamepadController: InputProvider {
+    /// Thread-sicher: eine stimmige Kopie aller Flugwerte (R8-0a).
+    func flightInput() -> FlightStickInput { stickInput.get() }
+}
 
 // MARK: – Float-Clamp Hilfsfunktion
 private extension Float {

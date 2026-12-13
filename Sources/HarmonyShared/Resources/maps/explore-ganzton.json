@@ -1,0 +1,1531 @@
+{
+  "edges" : [
+    {
+      "directed" : true,
+      "id" : "A7s5->Ab7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "A7s5",
+      "target" : "Ab7s5",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "Bb7s5->A7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Bb7s5",
+      "target" : "A7s5",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "A7s5->D7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A7s5",
+      "target" : "D7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "A7s5->Daug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A7s5",
+      "target" : "Daug",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "A7s5-Db7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "A7s5",
+      "target" : "Db7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "A7s5-Dbaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "A7s5",
+      "target" : "Dbaug",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "E7s5->A7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "E7s5",
+      "target" : "A7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Eaug->A7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Eaug",
+      "target" : "A7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "A7s5-F7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "A7s5",
+      "target" : "F7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "A7s5-Faug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "A7s5",
+      "target" : "Faug",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "A7s5-G7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A7s5",
+      "target" : "G7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "A7s5-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A7s5",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Ab7s5-Bb7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Ab7s5",
+      "target" : "Bb7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Ab7s5-C7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Ab7s5",
+      "target" : "C7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Ab7s5-Caug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Ab7s5",
+      "target" : "Caug",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "Ab7s5->Db7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Ab7s5",
+      "target" : "Db7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Ab7s5->Dbaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Ab7s5",
+      "target" : "Dbaug",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Ab7s5-E7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Ab7s5",
+      "target" : "E7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Ab7s5-Eaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Ab7s5",
+      "target" : "Eaug",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "Eb7s5->Ab7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Eb7s5",
+      "target" : "Ab7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Ebaug->Ab7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Ebaug",
+      "target" : "Ab7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Ab7s5->G7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Ab7s5",
+      "target" : "G7s5",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "Ab7s5->Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Ab7s5",
+      "target" : "Gsus2",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "Bb7s5-C7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bb7s5",
+      "target" : "C7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bb7s5-Caug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bb7s5",
+      "target" : "Caug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bb7s5-Csus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bb7s5",
+      "target" : "Csus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Bb7s5-D7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bb7s5",
+      "target" : "D7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Bb7s5-Daug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Bb7s5",
+      "target" : "Daug",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "Bb7s5->Eb7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Bb7s5",
+      "target" : "Eb7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Bb7s5->Ebaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Bb7s5",
+      "target" : "Ebaug",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "F7s5->Bb7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "F7s5",
+      "target" : "Bb7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Faug->Bb7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Faug",
+      "target" : "Bb7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "C7s5-Caug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "C7s5",
+      "target" : "Caug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "C7s5-Csus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "C7s5",
+      "target" : "Csus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "C7s5-D7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "C7s5",
+      "target" : "D7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "C7s5-Daug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "C7s5",
+      "target" : "Daug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Db7s5->C7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Db7s5",
+      "target" : "C7s5",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "C7s5-E7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "C7s5",
+      "target" : "E7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "C7s5-Eaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "C7s5",
+      "target" : "Eaug",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "C7s5->F7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "C7s5",
+      "target" : "F7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "C7s5->Faug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "C7s5",
+      "target" : "Faug",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "G7s5->C7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G7s5",
+      "target" : "C7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Caug-Csus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Caug",
+      "target" : "Csus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Caug-D7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Caug",
+      "target" : "D7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Caug-Daug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Caug",
+      "target" : "Daug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Db7s5->Caug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Db7s5",
+      "target" : "Caug",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "Caug-E7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Caug",
+      "target" : "E7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Caug-Eaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Caug",
+      "target" : "Eaug",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "Caug->F7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Caug",
+      "target" : "F7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Caug->Faug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Caug",
+      "target" : "Faug",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "G7s5->Caug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G7s5",
+      "target" : "Caug",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Csus2-D7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Csus2",
+      "target" : "D7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Csus2-Daug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Csus2",
+      "target" : "Daug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Db7s5->Csus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Db7s5",
+      "target" : "Csus2",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "Csus2-E7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Csus2",
+      "target" : "E7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : true,
+      "id" : "G7s5->Csus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G7s5",
+      "target" : "Csus2",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "D7s5-Daug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "D7s5",
+      "target" : "Daug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "D7s5->Db7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "D7s5",
+      "target" : "Db7s5",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "D7s5->Dbaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "D7s5",
+      "target" : "Dbaug",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "D7s5-E7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "D7s5",
+      "target" : "E7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "D7s5-Eaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "D7s5",
+      "target" : "Eaug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Eb7s5->D7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Eb7s5",
+      "target" : "D7s5",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "D7s5->G7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "D7s5",
+      "target" : "G7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "D7s5->Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "D7s5",
+      "target" : "Gsus2",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Daug-E7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Daug",
+      "target" : "E7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Daug-Eaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Daug",
+      "target" : "Eaug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Eb7s5->Daug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Eb7s5",
+      "target" : "Daug",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "Daug->G7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Daug",
+      "target" : "G7s5",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Daug->Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Daug",
+      "target" : "Gsus2",
+      "weight" : 1
+    },
+    {
+      "directed" : false,
+      "id" : "Db7s5-Dbaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Db7s5",
+      "target" : "Dbaug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Db7s5-Eb7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Db7s5",
+      "target" : "Eb7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Db7s5-Ebaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Db7s5",
+      "target" : "Ebaug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Db7s5-F7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Db7s5",
+      "target" : "F7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Db7s5-Faug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Db7s5",
+      "target" : "Faug",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Dbaug-Eb7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dbaug",
+      "target" : "Eb7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dbaug-Ebaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dbaug",
+      "target" : "Ebaug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Dbaug-F7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Dbaug",
+      "target" : "F7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Dbaug-Faug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Dbaug",
+      "target" : "Faug",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "E7s5-Eaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "E7s5",
+      "target" : "Eaug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "E7s5->Eb7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "E7s5",
+      "target" : "Eb7s5",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "E7s5->Ebaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "E7s5",
+      "target" : "Ebaug",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "F7s5->E7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "F7s5",
+      "target" : "E7s5",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "F7s5->Eaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "F7s5",
+      "target" : "Eaug",
+      "weight" : 0.7
+    },
+    {
+      "directed" : false,
+      "id" : "Eb7s5-Ebaug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Eb7s5",
+      "target" : "Ebaug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Eb7s5-F7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Eb7s5",
+      "target" : "F7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Eb7s5-Faug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Eb7s5",
+      "target" : "Faug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Eb7s5-G7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Eb7s5",
+      "target" : "G7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "Ebaug-F7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Ebaug",
+      "target" : "F7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Ebaug-Faug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Ebaug",
+      "target" : "Faug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Ebaug-G7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "commonTone"
+      ],
+      "source" : "Ebaug",
+      "target" : "G7s5",
+      "weight" : 0.5
+    },
+    {
+      "directed" : false,
+      "id" : "F7s5-Faug",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "F7s5",
+      "target" : "Faug",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "F7s5-G7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "F7s5",
+      "target" : "G7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "F7s5-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "F7s5",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Faug-G7s5",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Faug",
+      "target" : "G7s5",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "Faug-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Faug",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    },
+    {
+      "directed" : false,
+      "id" : "G7s5-Gsus2",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G7s5",
+      "target" : "Gsus2",
+      "weight" : 0.85
+    }
+  ],
+  "id" : "explore-ganzton",
+  "layers" : [
+    {
+      "id" : "explore",
+      "name" : "Explore",
+      "relationTypes" : [
+        "V-I",
+        "commonTone",
+        "tritSubst",
+        "curated"
+      ]
+    }
+  ],
+  "name" : "Ganzton",
+  "nodes" : [
+    {
+      "function" : "ambiguous",
+      "id" : "A7s5",
+      "midiNotes" : [
+        69,
+        73,
+        77,
+        79
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Ab7s5",
+      "midiNotes" : [
+        68,
+        72,
+        76,
+        78
+      ],
+      "root" : 68,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bb7s5",
+      "midiNotes" : [
+        70,
+        74,
+        78,
+        80
+      ],
+      "root" : 70,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "C7s5",
+      "midiNotes" : [
+        60,
+        64,
+        68,
+        70
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Caug",
+      "midiNotes" : [
+        60,
+        64,
+        68
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "aug"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Csus2",
+      "midiNotes" : [
+        60,
+        62,
+        67
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "sus2"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "D7s5",
+      "midiNotes" : [
+        62,
+        66,
+        70,
+        72
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Daug",
+      "midiNotes" : [
+        62,
+        66,
+        70
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "aug"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Db7s5",
+      "midiNotes" : [
+        61,
+        65,
+        69,
+        71
+      ],
+      "root" : 61,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Dbaug",
+      "midiNotes" : [
+        61,
+        65,
+        69
+      ],
+      "root" : 61,
+      "tags" : [
+
+      ],
+      "type" : "aug"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "E7s5",
+      "midiNotes" : [
+        64,
+        68,
+        72,
+        74
+      ],
+      "root" : 64,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Eaug",
+      "midiNotes" : [
+        64,
+        68,
+        72
+      ],
+      "root" : 64,
+      "tags" : [
+
+      ],
+      "type" : "aug"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Eb7s5",
+      "midiNotes" : [
+        63,
+        67,
+        71,
+        73
+      ],
+      "root" : 63,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Ebaug",
+      "midiNotes" : [
+        63,
+        67,
+        71
+      ],
+      "root" : 63,
+      "tags" : [
+
+      ],
+      "type" : "aug"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "F7s5",
+      "midiNotes" : [
+        65,
+        69,
+        73,
+        75
+      ],
+      "root" : 65,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Faug",
+      "midiNotes" : [
+        65,
+        69,
+        73
+      ],
+      "root" : 65,
+      "tags" : [
+
+      ],
+      "type" : "aug"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "G7s5",
+      "midiNotes" : [
+        67,
+        71,
+        75,
+        77
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "aug7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Gsus2",
+      "midiNotes" : [
+        67,
+        69,
+        74
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "sus2"
+    }
+  ],
+  "schemaVersion" : "1.1"
+}

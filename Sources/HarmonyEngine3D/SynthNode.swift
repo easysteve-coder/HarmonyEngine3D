@@ -28,7 +28,8 @@ import HarmonyAudioCore
 //     (CH3) direkt in dieselbe Queue, parallel zum Main-Thread-paramUpdate via
 //     Combine — ein echter Datenrace auf writeIndex, kein reines Doku-Problem.
 //   Render-Closure                                 → Audio-Thread → liest Events, rendert Voices
-//   Kein Lock im Audio-Pfad (lock-free via SPSC-Queue, OSMemoryBarrier).
+//   Kein Lock im Audio-Pfad (lock-free via SPSC-Ring mit atomaren Zählern
+//   und Schnittmarke für den Notaus, siehe NoteEventQueue).
 //   Keine Heap-Allokation in der Render-Closure.
 //   Kein Swift Concurrency, kein AppSettings-Zugriff.
 //
@@ -51,7 +52,7 @@ import HarmonyAudioCore
 // über commandQueue). Ermöglicht `commandQueue.async { synth.noteOn(...) }` ohne
 // `self`-Capture in AudioEngine (siehe dort) — kein Sendable-Zwang auf AudioEngine
 // selbst, keine breite Swift-6-Bereinigung.
-final class SynthNode: @unchecked Sendable {
+final class SynthNode: NoteTarget, @unchecked Sendable {
 
     // MARK: – Öffentlicher Audio-Graph-Knoten
     //
@@ -65,6 +66,39 @@ final class SynthNode: @unchecked Sendable {
 
     // pool: nil bis prepare(). Wird in prepare() mit den übergebenen SynthParams aufgebaut.
     private var pool: VoicePool!
+
+    /// Warteliste geplanter Ereignisse (R8-2b), nur Audio-Thread; Tests lesen
+    /// die Zähler nach dem Render.
+    let schedule: EventSchedule
+
+    /// Höchstzahl exakter Teilblöcke je Callback (Arbeitslimit). Danach
+    /// wird nur an Vielfachen von `coarseStepAfterLimit` geteilt.
+    /// Abweichungsregel: nie früher, höchstens 63 Samples später; die Länge
+    /// eines Anschlags ändert sich um weniger als einen Schritt.
+    static let maxSubBlocksPerCallback = 64
+    static let coarseStepAfterLimit = 64
+
+    /// Sampelzeit des letzten Blockanfangs (Diagnose, R8-2b).
+    let renderProbe = RenderSampleProbe()
+
+    /// Epoche des letzten Blocks (Diagnose, R8-2b).
+    let epochProbe = RenderSampleProbe()
+    /// Lücken-Generation, vom Rendercallback veröffentlicht, beim Einreihen
+    /// geplanter Ereignisse gelesen (siehe `NoteEvent.gap`).
+    let gapGeneration = RenderSampleProbe()
+
+    /// Klingende Anschlag-IDs je Taste (R8-2b), nur Audio-Thread.
+    let strikeTable = StrikeTable()
+    /// Letzter Renderblock still? (1/0; Diagnose, Tests R8-3d)
+    let silenceProbe = RenderSampleProbe()
+    /// Schnitt-Quittung (R8-3d): `commandQueue` setzt die ID nach der
+    /// Schnittposition, der Render liest sie vor dem Ausschnitt und
+    /// bestätigt sie am Ende desselben Zyklus.
+    private let cutIssued = AtomicCell(), cutAcked = AtomicCell()
+    private var nextCut: Int64 = 0                       // nur commandQueue
+    /// Sofort-Stille (R8-3d, Quellwechsel hinter der Rampe) mit Quittung.
+    private let silenceIssued = AtomicCell(), silenceAcked = AtomicCell()
+    private var nextSilence: Int64 = 0                   // nur commandQueue
 
     // MARK: – VoicePool (Audio-Thread-exklusiv nach prepare())
     //
@@ -116,7 +150,7 @@ final class SynthNode: @unchecked Sendable {
     // Space-Send-Ziel, rendert weiterhin direkt in die Summe und speist den
     // Raum nicht.
 
-    private final class VoicePool {
+    private final class VoicePool: ChannelNoteSink {
 
         // Seit S-02b rendert der Pool ueber `AudioCoreVoice`
         // (`HarmonyAudioCore`) statt einer zweiten DSP-Kopie. `SynthParams`
@@ -153,7 +187,7 @@ final class SynthNode: @unchecked Sendable {
         // Gemeinsamer Sammelbus zur DeepSpace-Kette. `nil` heißt "dieser Kanal
         // speist keinen Raum" — der Fall im Offline-Harness und in allen
         // Baseline-Tests, die den Trockenpfad messen.
-        private let spaceSendBus: SpaceSendBus?
+        private let spaceSendBus: SpaceSendBus.Lane?
 
         // Zwischenpuffer für genau EINE Stimme, in `init` angelegt und nie im
         // Rendercallback. Zwei getrennte Kanäle, weil die Stimme stereo
@@ -179,7 +213,7 @@ final class SynthNode: @unchecked Sendable {
         // und `.defaultModulationMatrix` (über das Parameter-Mapping). Damit
         // ist ihr `swift_once` garantiert vor dem ersten Rendercallback
         // abgeschlossen, außerhalb des Audio-Threads.
-        init(params: SynthParams, sampleRate: Double, spaceSendBus: SpaceSendBus?) {
+        init(params: SynthParams, sampleRate: Double, spaceSendBus: SpaceSendBus.Lane?) {
             self.params = params
             self.sampleRate = sampleRate
             self.activeEngine = params.voiceEngine
@@ -526,6 +560,12 @@ final class SynthNode: @unchecked Sendable {
             }
         }
 
+        /// Alle Stimmen sofort still (beide Pools; nur hinter geschlossener Rampe).
+        func silenceAll() {
+            for i in 0..<legacyVoices.count { legacyVoices[i].silence() }
+            for i in 0..<atmosphericVoices.count { atmosphericVoices[i].reset() }
+        }
+
         func allNotesOff() {
             switch activeEngine {
             case .legacy:
@@ -545,9 +585,22 @@ final class SynthNode: @unchecked Sendable {
         // Jede Voice trägt mit eigenen panGainL/panGainR zur Stereo-Verteilung bei.
         // Kein Heap-Zugriff, keine Allokation.
 
+        /// Ein Ereignis aus Ring oder Warteliste anwenden (Audio-Thread).
+        func apply(_ event: NoteEvent) {
+            switch event.kind {
+            case .noteOn:      noteOn(note: event.note, velocity: event.velocity)
+            case .noteOff:     noteOff(note: event.note)
+            case .allOff: allNotesOff()
+            case .paramUpdate: applyParams(event.params)
+            }
+        }
+
+        /// `sendOffset`: Lage des Teilblocks im Callback-Block (für den
+        /// Space-Send, R8-2b). `bufL`/`bufR` zeigen bereits auf den Teilblock.
         func render(intoL bufL: UnsafeMutablePointer<Float>,
                     intoR bufR: UnsafeMutablePointer<Float>,
-                    frameCount: Int) {
+                    frameCount: Int,
+                    sendOffset: Int = 0) {
             // Eine Verzweigung pro Block, danach monomorphe Schleife.
             switch activeEngine {
             case .legacy:
@@ -557,7 +610,8 @@ final class SynthNode: @unchecked Sendable {
                 }
             case .atmospheric:
                 if frameCount <= scratchCapacity {
-                    renderAtmosphericViaScratch(intoL: bufL, intoR: bufR, frameCount: frameCount)
+                    renderAtmosphericViaScratch(intoL: bufL, intoR: bufR, frameCount: frameCount,
+                                                sendOffset: sendOffset)
                 } else {
                     // Sicherheitsnetz für einen Block jenseits der
                     // Pufferkapazität (auf realer Hardware nicht erreichbar,
@@ -584,7 +638,8 @@ final class SynthNode: @unchecked Sendable {
         /// dieselben Additionen.
         private func renderAtmosphericViaScratch(intoL bufL: UnsafeMutablePointer<Float>,
                                                  intoR bufR: UnsafeMutablePointer<Float>,
-                                                 frameCount: Int) {
+                                                 frameCount: Int,
+                                                 sendOffset: Int) {
             let channelGain = params.spaceSendChannelGain
             let bus = channelGain > 0 ? spaceSendBus : nil
 
@@ -610,7 +665,8 @@ final class SynthNode: @unchecked Sendable {
                     bus.accumulate(left: scratchL, right: scratchR,
                                    gainStart: previousLevel * channelGain,
                                    gainEnd: currentLevel * channelGain,
-                                   frameCount: frameCount)
+                                   frameCount: frameCount,
+                                   offset: sendOffset)
                 }
             }
         }
@@ -632,7 +688,10 @@ final class SynthNode: @unchecked Sendable {
 
     // MARK: – Initialisierung
 
-    init() {}
+    /// `scheduleCapacity` nur für Tests (Überlauf der Warteliste prüfen).
+    init(scheduleCapacity: Int = EventSchedule.defaultCapacity) {
+        schedule = EventSchedule(capacity: scheduleCapacity)
+    }
 
     // MARK: – prepare()
     //
@@ -644,7 +703,11 @@ final class SynthNode: @unchecked Sendable {
     ///   (W-03c). `nil` heißt "dieser Kanal speist keinen Raum" — Default,
     ///   damit der Offline-Harness und alle Baseline-Tests unverändert den
     ///   reinen Trockenpfad messen.
-    func prepare(sampleRate: Double, params: SynthParams = .defaults, spaceSendBus: SpaceSendBus? = nil) {
+    /// - Parameter clock: gemeinsame Sampleuhr (R8-2b); alle Synths lesen
+    ///   ihren Epochen-Anforderungszähler. `publishesClock` nur beim
+    ///   Zeitgeber — genau ein Schreiber je `AudioClockPublisher`.
+    func prepare(sampleRate: Double, params: SynthParams = .defaults, spaceSendBus: SpaceSendBus.Lane? = nil,
+                 clock: AudioClockPublisher? = nil, publishesClock: Bool = false) {
         // Baut BEIDE Voice-Pools auf (W-03b1) — bewusst hier und nicht beim
         // Umschalten: der Rendercallback darf keinen Pool aufbauen. Ebenso die
         // Zwischenpuffer des Space-Sends (W-03c).
@@ -660,8 +723,19 @@ final class SynthNode: @unchecked Sendable {
                      f60, f69, f72))
         print("[SynthNode] prepare(). sampleRate=\(sampleRate)  voices=\(params.maxVoices)  ADSR=\(params.attackMs)/\(params.decayMs)/\(params.sustain)/\(params.releaseMs)ms  voiceEngine=\(params.voiceEngine)")
 
-        let q = queue   // stark captured
         let p = pool!   // stark captured (pool gesetzt, bevor sourceNode entsteht)
+        let lane = spaceSendBus   // eigene Send-Spur, nur dieser Callback schreibt (R8-0d)
+        let probe = renderProbe
+        let silenceOut = silenceProbe
+        let cutIssued = self.cutIssued, cutAcked = self.cutAcked
+        let silenceIssued = self.silenceIssued, silenceAcked = self.silenceAcked
+        let silenceSeen = RenderEpochBox()                 // nur `lastSeen` genutzt (Renderkontext)
+        // Zeitkern (R8-3d-1): Ring → Warteliste → Anschläge → Ereignisse.
+        let core = ChannelNoteScheduler(queue: queue, schedule: schedule, strikes: strikeTable,
+                                        clock: clock, publishesClock: publishesClock, sampleRate: sampleRate,
+                                        gapOut: gapGeneration, epochOut: epochProbe,
+                                        maxSubBlocks: Self.maxSubBlocksPerCallback,
+                                        coarseStep: Self.coarseStepAfterLimit)
 
         // Explizites Stereo-Format: garantiert stereo AudioBufferList in der Render-Closure.
         // Ohne explizites Format verhandelt AVAudioEngine das Format mit den Downstream-Nodes.
@@ -680,55 +754,81 @@ final class SynthNode: @unchecked Sendable {
         //   – Stereo-Breite entsteht durch Delay-Panning downstream
 
         let stereoFormat = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
-        sourceNode = AVAudioSourceNode(format: stereoFormat) { isSilence, _, frameCount, outputData in
+        sourceNode = AVAudioSourceNode(format: stereoFormat) { isSilence, timestamp, frameCount, outputData in
             let fc  = Int(frameCount)
             let abl = UnsafeMutableAudioBufferListPointer(outputData)
 
-            // ── 1. Events verarbeiten (lock-free, FIFO) ──────────────────────
-            //
-            // Alle Queue-Events werden vollständig in FIFO-Reihenfolge abgearbeitet,
-            // bevor ein einziger DSP-Sample berechnet wird (Schritt 2).
-            //
-            // Bedeutung für paramUpdate:
-            //   Ein paramUpdate in dieser Batch aktualisiert VoicePool.params sofort.
-            //   Alle nachfolgenden noteOns derselben Batch lesen bereits die neuen Params.
-            //   Es gibt keinen Zustand, in dem params halb-wirksam oder zeitversetzt ist.
-            //   (Siehe applyParams() für vollständige Determinismus-Dokumentation.)
-            while let event = q.pop() {
-                switch event.kind {
-                case .noteOn:      p.noteOn(note: event.note, velocity: event.velocity)
-                case .noteOff:     p.noteOff(note: event.note)
-                case .allOff:      p.allNotesOff()
-                case .paramUpdate: p.applyParams(event.params)
-                }
+            // Send-Block an der Render-Sampelzeit beginnen — in JEDEM Zyklus,
+            // auch still: so bleibt die Spur lückenlos, und der Raum liest nie
+            // veraltetes Material (R8-0d, siehe SpaceSendBus).
+            let ts = timestamp.pointee
+            let sendTime: Int64? = ts.mFlags.contains(.sampleTimeValid) ? Int64(ts.mSampleTime) : nil
+            let hostTime: UInt64? = ts.mFlags.contains(.hostTimeValid) ? ts.mHostTime : nil
+            probe.store(sendTime)
+
+            let seenCut = cutIssued.value              // vor dem Ausschnitt (Quittung)
+            // ── 0. Zeitbasis (R8-2b, Zeitkern) ──────────────────────────────
+            let valid = core.beginEpoch(sampleTime: sendTime, hostTime: hostTime, frameCount: fc, sink: p)
+            // Raum-Send: Epoche nur mit gemeinsamer Uhr (der Raum liest dann
+            // dieselbe); ohne Uhr 0 auf beiden Seiten.
+            lane?.beginBlock(sampleTime: sendTime, frameCount: fc, epoch: clock == nil ? 0 : core.epoch)
+
+            // ── 1. Sofort-Stille VOR dem Ausschnitt (Codex 0173821 P2): sie
+            // gilt dem Stand bis zur Anforderung; ein erst später gezogener
+            // Synth löscht so keine frischen Starts dieser Periode. Der
+            // Schnitt davor ist im Wechselablauf schon quittiert.
+            let silenceID = silenceIssued.value
+            if silenceID > silenceSeen.lastSeen {
+                p.silenceAll()
+                silenceSeen.lastSeen = silenceID
             }
+            // ── 1b. Ring leeren (Zeitkern) ───────────────────────────────────
+            core.drain(sink: p)
 
             // ── 2. Buffer nullen ──────────────────────────────────────────────
-            let silent = p.isSilent
             for ch in 0..<abl.count {
                 guard let data = abl[ch].mData?.assumingMemoryBound(to: Float.self) else { continue }
                 for f in 0..<fc { data[f] = 0 }
             }
+            let outL = abl.count >= 1 ? abl[0].mData?.assumingMemoryBound(to: Float.self) : nil
+            // Mono-Fallback: beide Zeiger identisch (dual-mono); stereoFormat
+            // garantiert abl.count = 2.
+            let outR = abl.count >= 2 ? abl[1].mData?.assumingMemoryBound(to: Float.self) : outL
 
-            // ── 3. Stereo-Render ──────────────────────────────────────────────
+            // ── 3. Render in Teilblöcken zwischen fälligen Ereignissen ───────
             //
-            // Jede Voice schreibt ihr Signal gewichtet in den linken (L) und rechten (R)
-            // Buffer. Panning und Unison-Spread entstehen durch individuelle panGainL/R
-            // pro Voice (berechnet bei configure() — kein Overhead hier).
+            // Ein Ereignis mit Ziel t + k wirkt ab Sample k dieses Blocks:
+            // [cursor, k) rendern, alle bei k fälligen anwenden, weiter.
+            var rendered = false
+            var cursor = 0
             //
-            // Format-Garantie: stereoFormat setzt abl.count = 2.
-            // Mono-Fallback bleibt als Sicherheitsnetz (sollte nicht auftreten).
-            if !silent {
-                if abl.count >= 2,
-                   let dataL = abl[0].mData?.assumingMemoryBound(to: Float.self),
-                   let dataR = abl[1].mData?.assumingMemoryBound(to: Float.self) {
-                    p.render(intoL: dataL, intoR: dataR, frameCount: fc)
-                } else if let dataL = abl[0].mData?.assumingMemoryBound(to: Float.self) {
-                    // Mono-Fallback: beide Buffer-Pointer identisch (dual-mono)
-                    p.render(intoL: dataL, intoR: dataL, frameCount: fc)
+            // Arbeitslimit: nach `maxSubBlocks` Teilungen wird nur noch an
+            // Vielfachen von `coarseStep` geteilt — nie früher als geplant,
+            // höchstens `coarseStep − 1` Samples später (verspätet gezählt),
+            // Reihenfolge erhalten, höchstens `fc / coarseStep + 1` weitere
+            // Teilungen. Jeder Durchlauf wendet mindestens ein Ereignis an.
+            if valid, let dataL = outL, let dataR = outR {
+                while let k = core.nextStop(cursor: cursor) {
+                    if k > cursor, !p.isSilent {
+                        p.render(intoL: dataL + cursor, intoR: dataR + cursor,
+                                 frameCount: k - cursor, sendOffset: cursor)
+                        rendered = true
+                    }
+                    cursor = k
+                    core.applyDue(at: cursor, sink: p)
                 }
             }
+            if cursor < fc, !p.isSilent, let dataL = outL, let dataR = outR {
+                p.render(intoL: dataL + cursor, intoR: dataR + cursor,
+                         frameCount: fc - cursor, sendOffset: cursor)
+                rendered = true
+            }
+            let silent = !rendered
 
+            lane?.commit()
+            cutAcked.store(seenCut)                    // Zyklus mit diesem Stand ist durch
+            silenceAcked.store(silenceSeen.lastSeen)
+            silenceOut.store(silent ? 1 : 0)
             isSilence.pointee = ObjCBool(silent)
             return noErr
         }
@@ -736,6 +836,7 @@ final class SynthNode: @unchecked Sendable {
 
     // MARK: – Öffentliche API (nur von AudioEngine.commandQueue aufzurufen → NoteEventQueue)
 
+    /// Sofort (bisheriges Verhalten).
     func noteOn(note: UInt8, velocity: UInt8) {
         queue.push(NoteEvent(kind: .noteOn, note: note, velocity: velocity))
     }
@@ -744,9 +845,63 @@ final class SynthNode: @unchecked Sendable {
         queue.push(NoteEvent(kind: .noteOff, note: note, velocity: 0))
     }
 
-    func allNotesOff() {
-        queue.push(NoteEvent(kind: .allOff, note: 0, velocity: 0))
+    /// Sofort, mit Anschlag-ID (Notenbuch, R8-2c).
+    func noteOn(note: UInt8, velocity: UInt8, strike: UInt32) {
+        queue.push(NoteEvent(kind: .noteOn, note: note, velocity: velocity, strike: strike))
     }
+
+    func noteOff(note: UInt8, strike: UInt32) {
+        queue.push(NoteEvent(kind: .noteOff, note: note, velocity: 0, strike: strike))
+    }
+
+    /// Geplant (R8-2b): Ziel-Sampelzeit in der Zeitbasis `epoch`; `strike`
+    /// verbindet On und Off eines Anschlags (≠ 0).
+    /// `gap`: Lücken-Generation zum BUCHUNGSZEITPUNKT (`currentGap`, vom
+    /// Aufrufer vor dem Versand gelesen) — nicht beim Einreihen, sonst
+    /// bekäme eine über den Wiedereinstieg verzögerte alte Buchung die neue
+    /// Generation (Codex 0d8c74c).
+    func noteOn(note: UInt8, velocity: UInt8, due: Int64, epoch: Int64, strike: UInt32, hold: UInt32 = 0,
+                replaces: UInt32 = 0, gap: UInt32) {
+        queue.push(NoteEvent(kind: .noteOn, note: note, velocity: velocity, due: due, epoch: epoch,
+                             strike: strike, hold: hold, replaces: replaces, gap: gap))
+    }
+
+    func noteOff(note: UInt8, due: Int64, epoch: Int64, strike: UInt32, gap: UInt32) {
+        queue.push(NoteEvent(kind: .noteOff, note: note, velocity: 0, due: due, epoch: epoch, strike: strike,
+                             gap: gap))
+    }
+
+    /// Veröffentlichte Lücken-Generation (beim Buchen lesen, threadsicher).
+    var currentGap: UInt32 { UInt32(truncatingIfNeeded: gapGeneration.value ?? 0) }
+
+    /// Nur Tests: beliebiges Ereignis in den Ring.
+    func pushForTest(_ e: NoteEvent) { queue.push(e) }
+
+    /// Zustellbarer Notaus: Schnittmarke statt Ring-Ereignis (R8-0c).
+    func allNotesOff() {
+        queue.requestCut()
+    }
+
+    /// Schnitt mit Quittung (nur commandQueue).
+    func requestCutAcked() -> Int64 {
+        nextCut += 1
+        queue.requestCut()                             // Position zuerst …
+        cutIssued.store(nextCut)                       // … dann die ID
+        return nextCut
+    }
+
+    func isCutAcked(_ id: Int64) -> Bool { cutAcked.value >= id }
+
+    /// Alle Stimmen sofort still (nur commandQueue; nur hinter geschlossener
+    /// Rampe sinnvoll) — der Synth hält danach keinen Ausklang, der bei einer
+    /// Rückkehr wieder einsetzen könnte.
+    func requestSilence() -> Int64 {
+        nextSilence += 1
+        silenceIssued.store(nextSilence)
+        return nextSilence
+    }
+
+    func isSilenceAcked(_ id: Int64) -> Bool { silenceAcked.value >= id }
 
     /// Übergibt neue SynthParams an den Audio-Thread via Queue (lock-free).
     ///
@@ -765,7 +920,15 @@ final class SynthNode: @unchecked Sendable {
     ///     (siehe VoicePool.switchEngine).
     ///
     /// maxVoices-Änderungen haben keine Wirkung (Voice-Array ist nach prepare() fixiert).
-    func updateParams(_ params: SynthParams) {
+    /// `false`: Ring voll, der Stand wartet beim Producer (siehe
+    /// `NoteEventQueue.pendingParams`) und geht vor jedem späteren Ereignis
+    /// in den Ring; `flushPendingParams()` holt das ohne Ereignis nach.
+    @discardableResult
+    func updateParams(_ params: SynthParams) -> Bool {
         queue.push(NoteEvent(kind: .paramUpdate, note: 0, velocity: 0, params: params))
     }
+
+    /// Wartenden Parameterstand nachreichen; `true`, wenn keiner mehr wartet.
+    @discardableResult
+    func flushPendingParams() -> Bool { queue.flushPendingParams() }
 }

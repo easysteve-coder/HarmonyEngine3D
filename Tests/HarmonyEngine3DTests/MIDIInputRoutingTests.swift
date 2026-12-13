@@ -45,6 +45,16 @@ private final class RecordingAudioOutput: AudioOutput {
     func applyFXConfig(_ cfg: ChannelFXConfig, channel: Int) {}
 }
 
+// MARK: – Aufbau
+
+/// Router hinter einem eigenen Notenbuch, Fremdquelle mit Marke 1 geöffnet
+/// (wie nach `MIDIInputManager.connect`).
+private func makeRouter(_ output: AudioOutput) -> MIDIInputRouter {
+    let router = MIDIInputRouter(ledger: NoteLedger(output: output))
+    router.openExternalSource(token: 1)
+    return router
+}
+
 // MARK: – Dekoder
 
 final class MIDIInputDecoderTests: XCTestCase {
@@ -222,68 +232,15 @@ final class MIDIInputSourceResolverTests: XCTestCase {
     }
 }
 
-// MARK: – Notenbuch
-
-final class MIDIInputNoteBookTests: XCTestCase {
-
-    func testNoteOnAndNoteOffBalance() {
-        var book = MIDIInputNoteBook()
-        book.noteOn(channel: 0, note: 60)
-        book.noteOn(channel: 0, note: 64)
-        XCTAssertEqual(book.count, 2)
-        XCTAssertTrue(book.noteOff(channel: 0, note: 60))
-        XCTAssertEqual(book.count, 1)
-        XCTAssertFalse(book.noteOff(channel: 0, note: 99), "Off ohne On ist keine Buchung")
-    }
-
-    func testSameNoteOnDifferentChannelsIsTrackedSeparately() {
-        var book = MIDIInputNoteBook()
-        book.noteOn(channel: 0, note: 60)
-        book.noteOn(channel: 3, note: 60)
-        XCTAssertEqual(book.count, 2)
-        XCTAssertTrue(book.noteOff(channel: 0, note: 60))
-        XCTAssertEqual(book.count, 1)
-    }
-
-    func testRetriggerOfTheSameNoteStaysOneBooking() {
-        var book = MIDIInputNoteBook()
-        book.noteOn(channel: 0, note: 60)
-        book.noteOn(channel: 0, note: 60)
-        XCTAssertEqual(book.count, 1)
-        XCTAssertTrue(book.noteOff(channel: 0, note: 60))
-        XCTAssertTrue(book.isEmpty)
-    }
-
-    func testRemoveAllOnChannelLeavesOtherChannelsUntouched() {
-        var book = MIDIInputNoteBook()
-        book.noteOn(channel: 0, note: 60)
-        book.noteOn(channel: 1, note: 40)
-        let removed = book.removeAll(channel: 0)
-        XCTAssertEqual(removed, [MIDIInputNoteBook.Key(channel: 0, note: 60)])
-        XCTAssertEqual(book.count, 1)
-    }
-
-    func testRemoveAllReturnsEverythingAndEmptiesTheBook() {
-        var book = MIDIInputNoteBook()
-        book.noteOn(channel: 0, note: 60)
-        book.noteOn(channel: 2, note: 72)
-        XCTAssertEqual(Set(book.removeAll()), [
-            MIDIInputNoteBook.Key(channel: 0, note: 60),
-            MIDIInputNoteBook.Key(channel: 2, note: 72)
-        ])
-        XCTAssertTrue(book.isEmpty)
-    }
-}
-
 // MARK: – Router: On-Off-Symmetrie
 
 final class MIDIInputRouterTests: XCTestCase {
 
     func testNoteOnReachesTheOutputWithVelocityAndMappedChannel() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.handle(.noteOn(channel: 2, note: 60, velocity: 96), from: .externalSource)
+        router.handle(.noteOn(channel: 2, note: 60, velocity: 96), from: .externalSource, token: 1)
 
         XCTAssertEqual(output.calls, [.noteOn(channel: 2, note: 60, velocity: 96)])
         XCTAssertEqual(router.activeExternalNoteCount, 1)
@@ -291,10 +248,10 @@ final class MIDIInputRouterTests: XCTestCase {
 
     func testChannelAboveFourIsFoldedOntoTheFallbackChannel() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.handle(.noteOn(channel: 9, note: 60, velocity: 96), from: .externalSource)
-        router.handle(.noteOff(channel: 9, note: 60), from: .externalSource)
+        router.handle(.noteOn(channel: 9, note: 60, velocity: 96), from: .externalSource, token: 1)
+        router.handle(.noteOff(channel: 9, note: 60), from: .externalSource, token: 1)
 
         XCTAssertEqual(output.calls, [
             .noteOn(channel: MIDIInputChannelPolicy.fallbackChannel, note: 60, velocity: 96),
@@ -305,10 +262,10 @@ final class MIDIInputRouterTests: XCTestCase {
 
     func testNoteOffClearsTheBooking() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource)
-        router.handle(.noteOff(channel: 0, note: 60), from: .externalSource)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource, token: 1)
+        router.handle(.noteOff(channel: 0, note: 60), from: .externalSource, token: 1)
 
         XCTAssertEqual(router.activeExternalNoteCount, 0)
         XCTAssertEqual(output.calls, [
@@ -319,23 +276,23 @@ final class MIDIInputRouterTests: XCTestCase {
 
     func testNoteOffWithoutMatchingNoteOnIsStillForwarded() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.handle(.noteOff(channel: 0, note: 60), from: .externalSource)
+        router.handle(.noteOff(channel: 0, note: 60), from: .externalSource, token: 1)
 
         XCTAssertEqual(output.calls, [.noteOff(channel: 0, note: 60)])
     }
 
     func testReleaseAllExternalNotesEndsEveryHeldNoteExactlyOnce() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource)
-        router.handle(.noteOn(channel: 0, note: 64, velocity: 96), from: .externalSource)
-        router.handle(.noteOn(channel: 1, note: 40, velocity: 96), from: .externalSource)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource, token: 1)
+        router.handle(.noteOn(channel: 0, note: 64, velocity: 96), from: .externalSource, token: 1)
+        router.handle(.noteOn(channel: 1, note: 40, velocity: 96), from: .externalSource, token: 1)
 
         // Entspricht dem Abziehen der Quelle bzw. dem Quellenwechsel.
-        router.releaseNotes(on: .externalSource)
+        router.close(.externalSource)
 
         XCTAssertEqual(router.activeExternalNoteCount, 0)
         XCTAssertEqual(output.calls.suffix(3), [
@@ -346,16 +303,16 @@ final class MIDIInputRouterTests: XCTestCase {
 
         // Zweiter Aufruf darf nichts mehr senden — kein doppeltes Off.
         let countAfterFirstRelease = output.calls.count
-        router.releaseNotes(on: .externalSource)
+        router.close(.externalSource)
         XCTAssertEqual(output.calls.count, countAfterFirstRelease)
     }
 
     func testReleaseAllUsesTargetedNoteOffsAndNeverGlobalPanic() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource)
-        router.releaseNotes(on: .externalSource)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource, token: 1)
+        router.close(.externalSource)
 
         // Die vom Spiel selbst gehaltenen Noten duerfen dabei nicht sterben.
         XCTAssertFalse(output.calls.contains(.allNotesOffGlobal))
@@ -363,43 +320,33 @@ final class MIDIInputRouterTests: XCTestCase {
 
     func testIncomingAllNotesOffClearsOnlyThatChannel() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource)
-        router.handle(.noteOn(channel: 1, note: 40, velocity: 96), from: .externalSource)
-        router.handle(.allNotesOff(channel: 0), from: .externalSource)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource, token: 1)
+        router.handle(.noteOn(channel: 1, note: 40, velocity: 96), from: .externalSource, token: 1)
+        router.handle(.allNotesOff(channel: 0), from: .externalSource, token: 1)
 
+        // Gezieltes Off nur für Kanal 0 dieses Wegs, kein kanalweites All-Off
+        // mehr am Ausgang (das beendete auch Szenen-Akkorde, R8-0b).
         XCTAssertEqual(router.activeExternalNoteCount, 1)
-        XCTAssertEqual(output.calls.last, .allNotesOffChannel(0))
+        XCTAssertEqual(output.calls.last, .noteOff(channel: 0, note: 60))
+        XCTAssertFalse(output.calls.contains(.allNotesOffChannel(0)))
     }
 
-    func testForgetAllExternalNotesDropsBookkeepingWithoutSendingOffs() {
+    func testMessagesOfAStaleConnectionAreDropped() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
-
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource)
-        let callCount = output.calls.count
-
-        // Globales Panic hat die Noten bereits beendet — hier darf kein
-        // zusaetzliches Off mehr rausgehen, aber auch keine Karteileiche bleiben.
-        router.forgetAllExternalNotes()
-
-        XCTAssertEqual(router.activeExternalNoteCount, 0)
-        XCTAssertEqual(output.calls.count, callCount)
-    }
-
-    func testMessagesAreCountedAsDroppedWhenNoOutputIsAttached() {
-        let router = MIDIInputRouter(output: nil)
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource)
+        let router = makeRouter(output)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 96), from: .externalSource, token: 7)
         XCTAssertEqual(router.droppedMessageCount, 1)
         XCTAssertEqual(router.activeExternalNoteCount, 0)
+        XCTAssertTrue(output.calls.isEmpty)
     }
 
     /// Ende-zu-Ende ueber den Dekoder: eine gedrueckte und wieder losgelassene
     /// Taste darf keine klingende Note zuruecklassen.
     func testDecodedInputStreamLeavesNoHangingNote() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
         func word(_ status: UInt8, _ d1: UInt8, _ d2: UInt8) -> UInt32 {
             (UInt32(0x2) << 28) | (UInt32(status) << 16) | (UInt32(d1) << 8) | UInt32(d2)
@@ -408,7 +355,7 @@ final class MIDIInputRouterTests: XCTestCase {
         // Taste an (MIDI-Kanal 1), Taste aus per Velocity-0-Konvention.
         for w in [word(0x90, 60, 100), word(0x90, 60, 0)] {
             if let message = MIDIInputDecoder.message(fromWord: w) {
-                router.handle(message, from: .externalSource)
+                router.handle(message, from: .externalSource, token: 1)
             }
         }
 
@@ -426,9 +373,9 @@ final class MIDIControlChangeRegistryTests: XCTestCase {
 
     func testControlChangesAreStoredButNotMappedToAnyParameter() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.handle(.controlChange(channel: 0, controller: 74, value: 100), from: .externalSource)
+        router.handle(.controlChange(channel: 0, controller: 74, value: 100), from: .externalSource, token: 1)
 
         XCTAssertEqual(router.controlChanges.latestValue(channel: 0, controller: 74), 100)
         // W-04 bildet ausdruecklich nichts ab: kein Ton, kein Output-Aufruf.
@@ -522,7 +469,7 @@ final class MIDIInputRouterConcurrencyTests: XCTestCase {
     /// derselben kritischen Sektion.
     ///
     /// Nachweis ohne Zeitfenster-Raten: waehrend `output.noteOn` laeuft, wird
-    /// von einem zweiten Thread `releaseNotes(on:sealing:)` gestartet. Steht
+    /// von einem zweiten Thread `close(.externalSource)` gestartet. Steht
     /// die Ausgabe unter demselben Lock wie die Buchung, kann der Release nicht
     /// durchlaufen, solange wir hier stehen — er muss in den Timeout laufen.
     /// Laege die Ausgabe ausserhalb des Locks, liefe er sofort durch, raeumte
@@ -530,20 +477,20 @@ final class MIDIInputRouterConcurrencyTests: XCTestCase {
     /// Genau diese Inversion haengt die Note fuer immer.
     func testNoteOnIsEmittedWhileTheBookkeepingLockIsHeld() {
         let output = ReentrantProbeOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
         let releaseFinished = DispatchSemaphore(value: 0)
         var releaseCompletedDuringNoteOn = true
 
         output.onNoteOn = {
             DispatchQueue.global().async {
-                router.releaseNotes(on: .externalSource, sealing: true)
+                router.close(.externalSource)
                 releaseFinished.signal()
             }
             releaseCompletedDuringNoteOn = releaseFinished.wait(timeout: .now() + 0.4) == .success
         }
 
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource, token: 1)
 
         XCTAssertFalse(releaseCompletedDuringNoteOn,
                        "Der Release darf nicht zwischen Buchung und Ausgabe schluepfen koennen")
@@ -561,21 +508,21 @@ final class MIDIInputRouterConcurrencyTests: XCTestCase {
     func testNoNoteSurvivesAConcurrentSourceRemoval() {
         for round in 0..<12 {
             let output = ReentrantProbeOutput()
-            let router = MIDIInputRouter(output: output)
+            let router = makeRouter(output)
             let started = DispatchSemaphore(value: 0)
 
             let player = Thread {
                 started.signal()
                 for i in 0..<600 {
                     router.handle(.noteOn(channel: 0, note: UInt8(60 + i % 8), velocity: 100),
-                                  from: .externalSource)
+                                  from: .externalSource, token: 1)
                 }
             }
             player.start()
             started.wait()
             // Zeitpunkt des Kabelzugs ueber die Runden variieren.
             Thread.sleep(forTimeInterval: Double(round) * 0.0004)
-            router.releaseNotes(on: .externalSource, sealing: true)
+            router.close(.externalSource)
             while !player.isFinished { Thread.sleep(forTimeInterval: 0.002) }
 
             // Aufrufliste nachspielen: was am Ende noch "on" ist, haengt.
@@ -595,59 +542,71 @@ final class MIDIInputRouterConcurrencyTests: XCTestCase {
 
 final class MIDIInputPathSeparationTests: XCTestCase {
 
-    func testSealedSourcePathDropsNoteOnBeforeItSounds() {
+    func testClosedSourcePathDropsNoteOnBeforeItSounds() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.releaseNotes(on: .externalSource, sealing: true)
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource)
+        router.close(.externalSource)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource, token: 1)
 
-        XCTAssertTrue(output.calls.isEmpty, "Eine gesperrte Note darf nie klingen")
+        XCTAssertTrue(output.calls.isEmpty, "Eine Note eines geschlossenen Wegs darf nie klingen")
         XCTAssertEqual(router.activeExternalNoteCount, 0)
-        XCTAssertTrue(router.isExternalSourcePathSealed)
+        XCTAssertEqual(router.currentExternalToken, 0)
     }
 
-    func testSealNeverSwallowsANoteOff() {
+    /// Schließen löst die Note selbst; das verspätete Off des Geräts geht ins
+    /// Leere und darf keine Note eines Nachfolgers treffen.
+    func testCloseReleasesTheNoteAndALateOffIsDropped() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.releaseNotes(on: .externalSource, sealing: true)
-        router.handle(.noteOff(channel: 0, note: 60), from: .externalSource)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource, token: 1)
+        router.close(.externalSource)
+        router.openExternalSource(token: 2)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 90), from: .externalSource, token: 2)
+        router.handle(.noteOff(channel: 0, note: 60), from: .externalSource, token: 1)   // alt
 
-        XCTAssertEqual(output.calls, [.noteOff(channel: 0, note: 60)])
+        XCTAssertEqual(output.calls, [
+            .noteOn(channel: 0, note: 60, velocity: 100),
+            .noteOff(channel: 0, note: 60),
+            .noteOn(channel: 0, note: 60, velocity: 90)
+        ])
+        XCTAssertEqual(router.activeExternalNoteCount(on: .externalSource), 1)
     }
 
-    func testVirtualDestinationIsNeverSealed() {
+    func testClosingTheExternalSourceLeavesTheVirtualDestinationOpen() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.releaseNotes(on: .externalSource, sealing: true)
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .virtualDestination)
+        router.close(.externalSource)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .virtualDestination, token: router.currentToken(for: .virtualDestination))
 
         XCTAssertEqual(output.calls, [.noteOn(channel: 0, note: 60, velocity: 100)])
     }
 
-    func testUnsealRestoresTheSourcePath() {
+    func testReopeningAcceptsOnlyTheNewToken() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.releaseNotes(on: .externalSource, sealing: true)
-        router.unseal(.externalSource)
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource)
+        router.close(.externalSource)
+        router.openExternalSource(token: 2)
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource, token: 1)
+        router.handle(.noteOn(channel: 0, note: 62, velocity: 100), from: .externalSource, token: 2)
 
-        XCTAssertEqual(output.calls, [.noteOn(channel: 0, note: 60, velocity: 100)])
-        XCTAssertFalse(router.isExternalSourcePathSealed)
+        XCTAssertEqual(output.calls, [.noteOn(channel: 0, note: 62, velocity: 100)])
+        XCTAssertEqual(router.currentExternalToken, 2)
+        XCTAssertEqual(router.droppedMessageCount, 1)
     }
 
     /// Kabel am Keyboard raus darf die Noten einer DAW nicht mitreissen.
     func testRemovingTheExternalSourceLeavesVirtualDestinationNotesAlone() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let router = makeRouter(output)
 
-        router.handle(.noteOn(channel: 0, note: 72, velocity: 100), from: .virtualDestination)
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource)
+        router.handle(.noteOn(channel: 0, note: 72, velocity: 100), from: .virtualDestination, token: router.currentToken(for: .virtualDestination))
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource, token: 1)
 
-        router.releaseNotes(on: .externalSource, sealing: true)
+        router.close(.externalSource)
 
         XCTAssertEqual(output.calls, [
             .noteOn(channel: 0, note: 72, velocity: 100),
@@ -658,17 +617,100 @@ final class MIDIInputPathSeparationTests: XCTestCase {
         XCTAssertEqual(router.activeExternalNoteCount(on: .externalSource), 0)
     }
 
-    func testGlobalPanicForgetsBothPaths() {
+    func testGlobalPanicClearsBothPathsInOneCut() {
         let output = RecordingAudioOutput()
-        let router = MIDIInputRouter(output: output)
+        let ledger = NoteLedger(output: output)
+        let router = MIDIInputRouter(ledger: ledger)
+        router.openExternalSource(token: 1)
 
-        router.handle(.noteOn(channel: 0, note: 72, velocity: 100), from: .virtualDestination)
-        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource)
-        let callCount = output.calls.count
+        router.handle(.noteOn(channel: 0, note: 72, velocity: 100), from: .virtualDestination, token: router.currentToken(for: .virtualDestination))
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .externalSource, token: 1)
 
-        router.forgetAllExternalNotes()
+        ledger.panic()
 
         XCTAssertEqual(router.activeExternalNoteCount, 0)
-        XCTAssertEqual(output.calls.count, callCount)
+        XCTAssertEqual(output.calls.last, .allNotesOffGlobal)
+    }
+
+    /// Abschalten schließt auch das virtuelle Ziel: dessen Noten enden, ein
+    /// danach zugestellter Callback (vorher zugelassen) bucht nichts mehr.
+    func testClosingTheVirtualDestinationReleasesAndRejects() {
+        let output = RecordingAudioOutput()
+        let router = makeRouter(output)
+        let old = router.currentToken(for: .virtualDestination)
+
+        router.handle(.noteOn(channel: 0, note: 72, velocity: 100), from: .virtualDestination, token: old)
+        router.close(.virtualDestination)
+        // Callback, der vor dem Abschalten eingetreten war:
+        router.handle(.noteOn(channel: 0, note: 74, velocity: 100), from: .virtualDestination, token: old)
+
+        XCTAssertEqual(output.calls, [
+            .noteOn(channel: 0, note: 72, velocity: 100),
+            .noteOff(channel: 0, note: 72)
+        ])
+        XCTAssertEqual(router.activeExternalNoteCount, 0)
+        XCTAssertFalse(router.isVirtualDestinationAccepting)
+
+        // Wiedereinschalten: neue Marke. Neue Note bucht; ein verspätetes Off
+        // aus der alten Phase darf sie nicht beenden.
+        router.openVirtualDestination()
+        let fresh = router.currentToken(for: .virtualDestination)
+        XCTAssertNotEqual(fresh, old)
+        router.handle(.noteOn(channel: 0, note: 72, velocity: 100), from: .virtualDestination, token: fresh)
+        router.handle(.noteOff(channel: 0, note: 72), from: .virtualDestination, token: old)
+        router.handle(.noteOn(channel: 0, note: 79, velocity: 100), from: .virtualDestination, token: old)
+
+        XCTAssertEqual(output.calls.last, .noteOn(channel: 0, note: 72, velocity: 100))
+        XCTAssertEqual(router.activeExternalNoteCount(on: .virtualDestination), 1)
+        XCTAssertEqual(router.droppedMessageCount, 3)
+    }
+
+    /// Control Changes unterliegen derselben Gültigkeit wie Noten: ein CC der
+    /// abgelösten Verbindung oder des geschlossenen virtuellen Ziels bewegt
+    /// kein Makro (Beobachter = Makro-Coalescer im Produkt).
+    func testControlChangesOfStaleOrClosedPathsAreDropped() {
+        let output = RecordingAudioOutput()
+        let router = makeRouter(output)
+        var seen: [UInt8] = []
+        router.controlChanges.setObserver { seen.append($0.value) }
+        let virtualOld = router.currentToken(for: .virtualDestination)
+
+        router.close(.externalSource)
+        router.openExternalSource(token: 2)
+        router.handle(.controlChange(channel: 0, controller: 1, value: 101), from: .externalSource, token: 1)
+        router.handle(.controlChange(channel: 0, controller: 1, value: 50), from: .externalSource, token: 2)
+        router.close(.virtualDestination)
+        router.handle(.controlChange(channel: 0, controller: 1, value: 102), from: .virtualDestination, token: virtualOld)
+
+        XCTAssertEqual(seen, [50])
+        XCTAssertEqual(router.controlChanges.latestValue(channel: 0, controller: 1), 50)
+    }
+
+    /// CH 1/60 und CH 10/60 landen beide auf App-CH0/60, gehören aber
+    /// verschiedenen Besitzern: Off und All-Notes-Off auf CH 10 lassen CH 1
+    /// klingen.
+    func testOriginalInputChannelIsPartOfTheOwner() {
+        let output = RecordingAudioOutput()
+        let router = makeRouter(output)
+
+        router.handle(.noteOn(channel: 0, note: 60, velocity: 100), from: .virtualDestination, token: router.currentToken(for: .virtualDestination))
+        router.handle(.noteOn(channel: 9, note: 60, velocity: 100), from: .virtualDestination, token: router.currentToken(for: .virtualDestination))
+        router.handle(.noteOff(channel: 9, note: 60), from: .virtualDestination, token: router.currentToken(for: .virtualDestination))
+        router.handle(.noteOn(channel: 9, note: 60, velocity: 100), from: .virtualDestination, token: router.currentToken(for: .virtualDestination))
+        router.handle(.allNotesOff(channel: 9), from: .virtualDestination, token: router.currentToken(for: .virtualDestination))
+
+        // Jeder Anschlag einer klingenden Taste wird als Off→On ausgegeben
+        // (ein offenes On je Taste); Off und All-Notes-Off auf CH 10 bleiben
+        // am Ausgang stumm, solange CH 1 hält.
+        XCTAssertEqual(output.calls, [
+            .noteOn(channel: 0, note: 60, velocity: 100),
+            .noteOff(channel: 0, note: 60), .noteOn(channel: 0, note: 60, velocity: 100),
+            .noteOff(channel: 0, note: 60), .noteOn(channel: 0, note: 60, velocity: 100)
+        ])
+        XCTAssertEqual(router.activeExternalNoteCount(on: .virtualDestination), 1)
+
+        router.handle(.noteOff(channel: 0, note: 60), from: .virtualDestination, token: router.currentToken(for: .virtualDestination))
+        XCTAssertEqual(output.calls.last, .noteOff(channel: 0, note: 60))
+        XCTAssertEqual(router.activeExternalNoteCount, 0)
     }
 }

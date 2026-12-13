@@ -5,7 +5,273 @@ Format: [MAJOR.MINOR.PATCH] – Datum – Beschreibung
 
 ---
 
-## Unreleased - Planung
+## Unreleased
+
+## [3.14.0] – 2026-12-13 – Fertige App und Studiogerät-Optik
+
+- HarmonyEngine3D gibt es als fertige App (`HarmonyEngine3D.app`, Apple
+  Silicon und Intel, ab macOS 12), gebaut mit `scripts/make-app-bundle.sh`.
+  Die App ist nicht notarisiert: beim ersten Start im Finder mit
+  Rechtsklick → Öffnen bestätigen, auf neueren macOS-Versionen über
+  Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
+- Die App übernimmt beim ersten Start die Einstellungen der bisher per
+  `swift run` gestarteten Fassung; schon in der App gespeicherte Werte
+  bleiben.
+- Standard-Ausgabe ist jetzt der eigene Synth („Interner Sound“) statt MIDI;
+  so sind die Kanalzüge ohne Umstellen bedienbar.
+- Neue Gestaltung im Stil eines gebürsteten Studiogeräts (wie FIRSTofFIFTH
+  und Planarium): Kanalzüge mit Quelle und Inserts, PS5-Übersicht als
+  gezeichneter Controller mit allen Belegungen (jetzt auch D-Pad ← →:
+  Harmonienetz wechseln), Mixer mit Alu-Kanalzügen, Fadergriffen und geriffelten
+  Knöpfen, Cockpit mit Glasanzeigen, Tacho und Kanal-LEDs, Notaus als
+  Klarkappe.
+
+## [3.13.0] – 2026-11-23 – Kanalzüge mit Plugins, Projekte, Raster und Tempo
+
+- Fremd-Instrumente geprüft (14 installierte, darunter Surge XT, Odin2,
+  Cardinal, UADx PolyMAX/Opal): laden, wechseln, Notaus und Rückwechsel ohne
+  Fehler. Plugins werden auf dem Hauptthread geladen und freigegeben —
+  behebt zwei Abstürze mit Cardinal (beim Wählen und beim Wegschalten).
+  Langsame Plugins halten die App beim Laden kurz an (UADx Opal ~1,5 s).
+  Ladefristen gelten jetzt verlässlich, auch für Plugins, die beim Laden
+  trödeln.
+- „Alle Noten aus“ (Menü ⌘., Knopf, △): bei diesem ausdrücklichen Notaus
+  blenden alle vier Kanäle in 10 ms aus und bleiben danach 0,3 s still —
+  gezählt ab der Bestätigung, dass die Stille im Audio angekommen ist. So
+  verstummen auch Ausklang von Instrument-Plugins und Fahnen von
+  Insert-Effekten. Danach öffnen die Kanäle von selbst; Noten in dieser Zeit
+  sind nicht zu hören. Ein wegen fehlender Notaus-Bestätigung stumm
+  geschalteter Kanal bleibt stumm. Welt- und Projektwechsel schneiden wie
+  bisher ohne Haltezeit. Kanal-Hall, Kanal-Delays und der DeepSpace-Raum
+  liegen hinter der Ausblendung und können weiter zu hören sein.
+- Instrument-Plugins als Klangquelle (R8-3d): Im Fenster „Kanalzüge“ lässt sich für jeden Kanal (Akkorde, Bass, Melodie, Akkordtöne) statt des eigenen Synths ein installiertes Instrument (Audio Unit) wählen; Bedienfeld über den Regler-Knopf. Der Wechsel beendet die Noten des Kanals sauber (auch hängende im Plugin), baut hinter der stillen Kanalrampe um und spielt die aktuelle Szene danach auf der neuen Quelle weiter; die anderen Kanäle laufen ungestört. Ein Instrument hat keinen Raum-Send. Bestätigt ein Instrument das Notaus nicht, wird sein Kanal mit Hinweis stumm geschaltet, bis eine Quelle neu gewählt wird. Projekte (Format v3) speichern die Quelle samt Plugin-Zustand; ältere Projekte öffnen mit dem eigenen Synth. Fehlt ein Instrument beim Öffnen, spielt der eigene Synth, und das Fenster zeigt es als nicht verfügbar. Lässt sich eine Quelle beim Öffnen nicht bestätigt verbinden, bleibt der Kanal stumm statt mit der alten Quelle weiterzuspielen.
+- Projekte enthalten jetzt die Insert-Effekte je Kanal samt ihrer Einstellungen (Format v2; ältere Projekte öffnen mit leeren Racks). Beim Öffnen werden die Effekte vorbereitet, während die alte Welt weiterläuft; der erste Ton der neuen Welt klingt bereits durch die Effekte des Projekts. Effekte, die fehlen oder sich nicht laden lassen, bleiben im Projekt erhalten und werden im Fenster „Kanalzüge“ als nicht verfügbar gezeigt.
+- Projekte (UI-4): Menü Ablage — Neues Projekt ⌘N, Projekt öffnen ⌘O, Zuletzt geöffnet, Projekt sichern ⌘S, Sichern unter ⇧⌘S („Karte importieren“ jetzt ⇧⌘O). Ein Projekt (`.he3d`, im Finder vorerst ein Ordner) enthält Welt (Explore-Netz oder HarmonyWeb-Karte samt Ebene, Karte eingebettet), Raster und Tempo, Anschlagstärken, Oktaven, Bass-Hold, Melodie-Tempo, Stimmtyp, Klang und Effekte CH0–CH3, Harmonie- und Magnetwerte. Geräte-Einstellungen (Ausgang, MIDI-Eingang, Clock senden/folgen, Sprache, Darstellung, Flug) bleiben lokal. Öffnen prüft streng und ändert bei einem Fehler nichts; beim Öffnen enden alle Noten vor dem neuen Klang. Sichern überschreibt nur das bestätigte eigene Projekt, nie einen fremden Ordner.
+- Klangänderungen gehen bei voller Synth-Warteschlange nicht mehr verloren.
+- Gespeicherte Netznummern außerhalb der Liste (z. B. −1) führen nicht mehr zum Absturz der Statuszeile.
+- Weltwechsel ohne Neustart (UI-3): Weltmodus, HarmonyWeb-Karte, importierte Karte und Ebene wirken sofort (Menü Welt, Einstellungen). Beim Wechsel enden alle klingenden Noten. Neu im Menü Welt: „Ebene“ und „Welt neu laden“. Fehlt eine Karte oder Ebene, erscheint ein Hinweis statt stillem Ausweichen.
+- Kuratierte Netze (Status Quo, Harmony Codex) zeigen beim Start ihre feste Aufstellung — vorher erst nach einem Netzwechsel, und mit zusätzlichen Zufallsobjekten.
+- MIDI-Clock senden (Einstellung im Raster-Bereich, Standard aus): Start, 24 Impulse pro Beat, Stopp zur Hostzeit; Notaus lässt die Clock laufen, beim Beenden kommt Stopp.
+- Externer MIDI-Clock folgen (Einstellung, Standard aus): das Raster übernimmt Tempo und Startposition (erster Impuls nach Start = Beat 0) einer externen Clock; bei Stopp oder Abriss gilt wieder das eigene Tempo.
+- Tempowechsel ohne Sprung: das Raster läuft beim Ändern des Tempos stetig weiter.
+
+- Raster für Akkorde und Bass (R8-2c): Einstellungen → „Raster“ bzw. Menü Klang → Raster (aus, Takt, 1/2, 1/4, 1/8, 1/16) und Tempo (BPM). Akkorde und Bass setzen auf den nächsten Rasterpunkt ein (interner Synth sampelgenau, MIDI zur Hostzeit); kurzer Durchflug klingt mindestens 1/16 bzw. 120 ms. Standard: aus.
+- Mixer und Einstellungen als eigene Fenster (macOS 12, AppKit + SwiftUI).
+
+- Menüleiste: Welt (Netzwerk, Weltmodus, HarmonyWeb-Karte, Karte importieren …, Importordner), Klang (Alle Noten aus ⌘.), Fenster (Mixer ⌥⌘M, Steuerungsübersicht ⌘/), Einstellungen ⌘,. Konzept für Projekte und Fenster: `docs/WINDOWS_CONCEPT.md`.
+- R8-2c (Teil 1–3, noch nicht verdrahtet): Anschlag-IDs im Notenbuch, MIDI-Noten über den geplanten Sender, Mindestdauer am ausgeführten On, Rasterplaner für Akkorde/Bass.
+
+- Zielerfassung: genau ein Fadenkreuz — am Autopilot-Ziel, sonst am nächsten
+  Akkord (= Magnetziel); vorher bis zu 15 gleichzeitig (Stephan-Befund).
+- Interner Synth: nach einem Gerätewechsel (z. B. Kopfhörer) startet die
+  Audio-Engine wieder (vorher blieb sie stumm stehen).
+- Hilfetext Audio-Ausgabe: „Interner Sound“ ist der eigene Synth (nicht mehr
+  der System-Sampler).
+
+- R8-2a: neues Modul `HarmonyTime` (Tempokarte mit stetigen Wechseln und
+  Rampen, Takt, Raster, Clock-Folger, Host-/Sampleuhr). Noch ohne Verbraucher.
+- R8-2b (Teil 1): Ereignisse im Synth können eine Fälligkeit (Sample)
+  tragen; der Synth wartet sie in einer festen Liste ab und teilt den
+  Renderblock an ihnen — bitgleich zum Teilen von außen, auch mit Raum-Send.
+  Löseweg: Loslassen vor Fälligkeit storniert den Anschlag; Notaus leert die
+  Liste; volle Liste lehnt Starts ab, ein Off wirkt dann sofort und storniert.
+  Bisherige Aufrufer (sofort) unverändert.
+- R8-2b (Teil 2): Der Akkord-Synth veröffentlicht die Sampleuhr (Sampel-/
+  Hostzeit, Blockgröße, Epoche) lock-frei für Planer. Interner Synth: der
+  ganze Kanalzug läuft jetzt in der Rate der Ausgabe statt intern 44,1 kHz —
+  keine doppelte Ratenwandlung mehr, alle vier Synths auf derselben
+  Sampelzeit.
+
+## [3.12.1] – 2026-11-21 – Klangkugel: Volumennebel, Überschneidungen
+
+- Nebel als Volumen: Strahlabtastung durch das Kugelinnere mit treibendem
+  3D-Rauschen, dichter unter der Hülle, auch beim Durchflug sichtbar
+  (Stephans Sichtprobe: „echter“). Maskenschlieren bleiben dezent auf der Hülle.
+- Keine festen Zeichenreihenfolgen mehr: Namen und Ringe entfernter Kugeln
+  liegen nicht mehr über näheren.
+- Durchflug flüssig: Nebel gröber (2 Rauschebenen), 10 Schritte mit
+  Startversatz, innen 3; Volumennebel nur mit High Quality (sonst
+  Maskenschicht). M1 Pro: nie unter 60 Bilder/s (Stephan).
+- Zielerfassung zeigt im Klangkugel-Stil keinen Namen mehr (steht an der Kugel).
+- Leistungsproben: `HE3D_STATS=1` blendet Bildrate ein;
+  `HE3D_PERF_PROBE=1 swift test -c release --filter SoundSphereCostProbe`.
+
+## [3.12.0] – 2026-11-21 – Klangkugel (Pilot, Teamübergabe)
+
+- **Neuer Akkordstil „Klangkugel“** (Einstellungen → Stil, Modus 5) nach der
+  Teamübergabe `3DHarmonyEngine`: additive Hülle mit Randlicht in der
+  Grundtonfarbe, Nebelhülle aus der mitgelieferten Maske (8-s-Schwenk, Phase
+  je Kugel fest aus dem Namen), Notenringe aus dem Voicing (Höhe aus der
+  MIDI-Nummer, Tonfarben nach Quintenzirkel-Palette, Terz/Septime betont),
+  Name und Kategorie zur Kamera gerichtet.
+- Leucht- und Zieleffekte wirken weiter über das direkte Kind `sphere`
+  (Emissions-Alpha = Glow-Stärke, per Rendering-Test belegt). Auslösung
+  unverändert (Positionen/Radien wie bisher).
+- Die übrigen Stile und ihre Farben sind unverändert.
+
+## [3.11.2] – 2026-11-21 – Ein MIDI-Ausgang (R8-1d)
+
+- **Gemeinsames Modul `HarmonyMIDI`** für App und Designer: virtuelle
+  Quelle und Nachrichtenkodierung an einer Stelle. App-Verhalten unverändert.
+- **Designer — hängende Noten behoben:**
+  - Kanalwechsel bei klingendem Akkord löst jetzt auf dem alten Kanal.
+  - Button-Noten lösen beim Loslassen genau den gedrückten Ton, auch wenn das
+    Mapping inzwischen geändert wurde; zwei Buttons auf derselben Taste
+    lösen erst beim letzten Loslassen; Abziehen des Controllers löst.
+  - Ein späterer Zeitgeber eines Akkordtons beendet keinen neuen Anschlag.
+  - Notaus löst vom Designer gesetzte Haltepedale, dann gezielt alle Noten,
+    dann CC 123 auf 16 Kanälen. Fenster schließen und Beenden lösen ebenfalls;
+    Beenden hält die Clock an.
+- **Designer:** genau ein Fenster (MIDI und Gamepad gibt es nur einmal);
+  MIDI-Clock sendet nach dem Stop keinen Takt mehr; Tempowechsel sendet
+  wie bisher Stop vor Start.
+- Nachbesserung nach Codex-Review: Kanalmodus-CC per Button löst die Tasten
+  des Kanals vorher gezielt; Pedale bleiben nach CC 121 für den Notaus
+  vorgemerkt; Release/Abzug eines alten Controllers beendet keinen neuen
+  Press; Fenster schließen stoppt Game-Loop und Eingaben; MIDI-Paketspeicher
+  in voller Typgröße.
+
+## [3.11.1] – 2026-11-21 – Nachbesserung Explore-Karten (Codex-Review R8-1c)
+
+- **Harmony Codex:** Die Treppe ist wieder die einzige Bewegung — jede
+  Station führt nur zur nächsten; der Autopilot fährt sie Station für
+  Station (3.11.0 wich in rund zwei Dritteln der Fälle ab).
+- **Modal** ohne dominantische Auflösung (V-I, Tritonus-Auflösung), wie
+  vorgesehen.
+- **Weniger Kanten über gemeinsame Töne** (nur noch bei Terzverwandtschaft;
+  391 → 195), insgesamt 772 statt 929 Kanten.
+- **Fix Netz-Dateien:** Zahlen in Zeilenkommentaren wurden als Noten gelesen
+  (Steven Wilson `A` spielte zusätzlich MIDI-Note 5). Gilt auch für eigene
+  Netze im Nutzerordner.
+- **Designer:** Ein 1.0-Dokument, das neue Akkordtypen oder `curated`
+  bekommt, wird im selben Schritt auf Schema 1.1 gehoben und bleibt
+  exportierbar (Undo nimmt das mit zurück).
+- Eine gültige, aber falsch zugeordnete Explore-Karte (ID, Layer, leere
+  Projektion) fällt mit Diagnose auf das Demo-Netz zurück statt still eine
+  leere Welt zu bauen.
+
+## [3.11.0] – 2026-11-21 – Ein Weltmodell (R8-1c)
+
+- **Die 13 Explore-Netze sind jetzt HarmonyWeb-Karten.** Akkorde und
+  Voicings unverändert; die Nachbarschaften sind neu aufgebaut — nach
+  Theorie-Regeln (V-I, ii-V, Tritonus-Auflösung, Parallele, Variante,
+  gemeinsame Töne) und je Netz beabsichtigten Übergängen (Blues IV→I und
+  V→IV, Coltrane-Großterzzyklus, Codex-Treppe über 24 Stationen, …).
+  Autopilot, Energie-Gewichtung und Verbindungslinien folgen den neuen
+  Kanten. Vorher hingen neun Akkorde ohne Nachbarn im Netz, und eine Kante
+  im Romantik-Netz zeigte auf einen fehlenden Akkord.
+- **Schema 1.1:** zusätzliche Akkordtypen (aug, 7♯5, sus2, mMaj7, dim, add9)
+  und der Beziehungstyp `curated`.
+- Eigene Netze im Nutzerordner (`.txt`) funktionieren weiter.
+
+- **Umbau (R8-1b):** Status-Quo-, Harmony-Codex- und HarmonyWeb-Aufstellung
+  als reine, SceneKit-freie Funktionen (`WorldPlacement`); die Szene
+  übernimmt sie an einer Stelle. Verhalten unverändert (Prüfsummen aller
+  vier Welten vor/nach gleich).
+
+## [3.10.1] – 2026-11-21 – Gleiche Welt bei jedem Start (R8-1a)
+
+- **Fix Weltgleichheit:** Gleich weit entfernte Chunks wurden in der
+  Hash-Reihenfolge eines `Set` geladen, die sich bei jedem App-Start ändert.
+  Weil die Akkordwahl eines Chunks vom beim Laden aktiven Akkord abhängt,
+  saßen bei gleichem Seed und gleichem Flugweg teils andere Akkorde an
+  denselben Stellen. Jetzt feste Reihenfolge bei Gleichstand.
+- **Umbau:** `HarmonyScene` (2826 Zeilen) aufgeteilt in Kern (Zustand,
+  Frame-Ablauf, Weltprojektion) und die Teile Setup, Interaktion und
+  Erscheinung. Verhalten unverändert, belegt per Szenen-Prüfsumme vor/nach.
+
+## [3.10.0] – 2026-11-21 – Läuft ab macOS 12 (R8-0e)
+
+- **Plattformuntergrenze macOS 12** statt 13 (Intel-iMac mit 12.7.6). Ersatz
+  für vier erst ab macOS 13 verfügbare Oberflächen-Funktionen: eigene Form
+  für die oben abgerundeten Kopfzeilen von Mixer und Radar (pixelgleich
+  geprüft), Buchstabenabstand direkt am Text, Startgröße des Fensters über
+  den AppDelegate (nur solange macOS keinen gespeicherten Rahmen hat).
+- **Raum-Send** (Nachtrag R8-0d, Codex-Nachprüfung): feste Verzögerung =
+  größte bisher gesehene Blockgröße statt „ein aktueller Block“ — bei
+  wechselnden Audio-Blockgrößen fehlten sonst Samples oder kamen doppelt.
+
+## [3.9.13] – 2026-11-21 – Raum-Send mit eindeutigem Besitzer (R8-0d)
+
+Korrektur ohne hörbare Absicht (interner Synth, gemeinsame Raumkette).
+
+- Jeder der vier Synth-Kanäle schreibt seinen Hall-Send in eine eigene Spur,
+  adressiert über die Render-Sampelzeit; die Raumkette summiert immer
+  dasselbe Zeitfenster (feste Verzögerung ein Audio-Block). Vorher addierten
+  alle vier in einen gemeinsamen Puffer — korrekt nur, solange AVAudioEngine
+  die Callbacks nie parallel ausführt, was nicht belegt war (Review R-01).
+- Ring (Nachtrag zu 3.9.12, Codex-Meilenstein-Review): ein direkt nach
+  einem Panic angeschlagener Ton konnte vom Panic mit abgeschnitten werden
+  (Ladereihenfolge); Arbeit je Audio-Block ist jetzt begrenzt.
+- Neuer Produktgraph-Test mit vier echten Synths an einer Raumkette.
+
+## [3.9.12] – 2026-11-21 – Audio-Ring mit zustellbarem Notaus (R8-0c)
+
+Korrektur ohne neue Funktion (interner Synth).
+
+- **Notaus kommt immer an:** Panic und All-Notes-Off laufen als Schnittmarke
+  neben dem Ereignis-Ring und können nicht mehr verloren gehen. Vorher wurde
+  ein Notaus bei vollem Ring (z. B. kurz hängender Audio-Thread) verworfen,
+  und Noten klangen weiter.
+- **Note-Off bei vollem Ring** beendet den ganzen Kanal statt verloren zu
+  gehen.
+- **Atomare Zähler** (neues C-Modul `HarmonyAtomics`) statt gewöhnlicher
+  Variablen mit Speicherbarrieren; Ring auf 256 Ereignisse vergrößert.
+
+## [3.9.11] – 2026-11-21 – Notenbuch mit Quellenidentität, Panic als ein Schnitt (R8-0b)
+
+Korrektur ohne neue Funktion. Ein Notenbuch (`NoteLedger`) steht vor beiden
+Ausgängen; Szene, Gamepad und beide MIDI-Eingangswege buchen mit Herkunft.
+
+- **Gleiche Taste aus zwei Quellen** klingt, bis beide losgelassen haben
+  (vorher beendete das erste Off beide). Ein erneuter Anschlag einer
+  klingenden Taste geht als Off+On raus, damit jedes On genau ein Off hat
+  (MIDI-Empfänger mit eigener Stimme je On).
+- **Panic** (△, Knopf) ist ein Schnitt über alle Quellen; vorher konnte ein
+  MIDI-Note-On zwischen Notaus und Buchbereinigung durchrutschen und beim
+  Quellwechsel hängen bleiben. Im MIDI-Modus zuerst Hold/Sostenuto aus
+  (CC 64/66/69 = 0), dann gezielte Note-Offs und CC 123; beim internen Synth
+  ein All-Off je Kanal (Zustellung bei vollem Audio-Ring bis R8-0c nicht
+  garantiert).
+- **MIDI-Eingang:** ein eingehendes All-Notes-Off beendet nur die Noten
+  dieses Wegs und MIDI-Kanals (vorher auch Szenen-Akkorde). Originalkanal
+  gehört zur Herkunft (Kanal 1 und 10 auf demselben App-Kanal stören sich
+  nicht mehr). Abschalten löst auch die Noten am virtuellen Ziel. Verspätete
+  Nachrichten einer abgelösten Verbindung oder einer früheren Einschaltphase
+  werden verworfen, Control Changes eingeschlossen (Marke je Weg).
+- **Akkorde** werden als Ganzes gebucht (Panic trifft sie ganz oder nicht).
+- **Beenden** der App löst alle Noten und nimmt danach keine neuen mehr an.
+- **Sensor-CCs** senden nie CC 120–127 (Kanalmodus), auch nicht aus
+  gespeicherten Zuordnungen.
+
+## [3.9.10] – 2026-11-21 – Thread-Grenzen Grafik ↔ Main ↔ Gamepad (R8-0a)
+
+Interne Korrektur ohne neue Funktion. Behebt Datenwettläufe zwischen
+Oberfläche, Grafik-Thread und Controller, die aus dem Code belegt und unter
+dem Thread Sanitizer nachgestellt wurden.
+
+- **Einstellungen als eine Kopie pro Frame** (`SettingsSnapshot`,
+  `SettingsMailbox`): `AppSettings` veröffentlicht im `didSet`; Szene, Flug,
+  CH0/CH1-Velocity und Magnet-Hook lesen im Frame nur diese Kopie. Behebt
+  auch, dass Flug- und MIDI-Einstellungen eine Änderung hinterherhinkten
+  (Lesen im `willSet`).
+- **L1/R1** wechseln das Melodie-Preset über die Render-Befehle statt direkt
+  von Main; der linke Stick liest die Akkordtöne aus einer pro Frame
+  veröffentlichten Kopie.
+- **Befehlsreihenfolge:** Main-Befehle werden einmal pro Frame vor der
+  Einstellungskopie abgeholt und frame-lokal geordnet abgearbeitet (vorher
+  konnten zurückgestellte Befehle von jüngeren überholt werden).
+- **Gamepad:** Flug- und Sensorwerte als gelockte Kopien; Handler eines
+  abgelösten Controllers werden ignoriert; Abzug eines fremden Controllers
+  löscht nichts mehr.
+- **Sensor-CCs (Verhaltensänderung):** Gyro und Rotation kommen nur noch aus
+  dem Motion-Handler (20 Hz), auf Bluetooth mit Beschleunigung statt
+  Schwerkraft. Vorher sendete zusätzlich der Grafik-Thread pro Frame dieselben
+  CCs aus anderer Quelle.
+- **Eine Welt-Uhr:** nur ein Frame-Treiber pro Szene, Frames serialisiert;
+  „Neues Fenster“ entfernt.
+- Titelzeile zeigt wieder die echte Version (stand auf 3.8.2).
+
 
 ### Projekt: GPLv3, öffentliches Repository, Produktrichtung Rev. 8 (21.11.2026)
 

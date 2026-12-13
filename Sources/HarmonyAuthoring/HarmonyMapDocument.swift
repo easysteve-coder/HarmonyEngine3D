@@ -24,7 +24,7 @@ public enum DocumentOrigin: Equatable {
 // aktualisieren Dirty-State, Revision und Validator-Diagnosen konsistent.
 //
 // Der Draft darf voruebergehend Validator-Errors enthalten (siehe
-// `ARCHITECTURE_REVIEW_2026-07-26.md`) — nur `validatedSnapshot()` gated den
+// `docs/archiv/ARCHITECTURE_REVIEW_2026-07-26.md`) — nur `validatedSnapshot()` gated den
 // Export zur Runtime auf Fehlerfreiheit; Warnings blockieren nicht.
 //
 // Kein SceneKit, kein AppSettings, kein UI, keine Datei-I/O.
@@ -95,8 +95,15 @@ public struct HarmonyMapDocument {
     /// Diagnosen aktualisiert. Bei Fehlschlag (Command wirft): Draft, Dirty-
     /// State, Revision und beide Stacks bleiben unveraendert, der Fehler wird
     /// weitergereicht.
+    /// Bringt ein Befehl Schema-1.1-Inhalte (neue Akkordtypen, `curated`) in
+    /// ein 1.0-Dokument, wird es im selben Schritt auf 1.1 gehoben — sonst
+    /// wäre es danach nicht mehr exportierbar (Codex-Review R8-1c). Undo
+    /// stellt 1.0 wieder her; ein Herabstufen gibt es nicht.
     public mutating func perform(_ command: HarmonyMapCommand) throws {
-        let newDraft = try command.apply(to: draft)
+        var newDraft = try command.apply(to: draft)
+        if newDraft.schemaVersion == "1.0" && newDraft.usesSchema11Features {
+            newDraft = newDraft.withSchemaVersion("1.1")
+        }
         undoStack.append(draft)
         redoStack.removeAll()
         draft = newDraft

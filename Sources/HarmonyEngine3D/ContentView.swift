@@ -1,10 +1,11 @@
 import SwiftUI
+import HarmonyTime
 import SceneKit
 import HarmonyShared
 import HarmonyAudioCore   // AudioCoreMacroID — nur zur Benennung der vier Makros (W-05)
 
 // MARK: – App-Version (hier zentral pflegen)
-let appVersion = "3.8.2"
+let appVersion = "3.14.0"   // muss VERSION entsprechen (stand bis 3.9.10 veraltet auf 3.8.2)
 
 // MARK: – Haupt-View
 
@@ -24,13 +25,15 @@ struct ContentView: View {
     // in den Einstellungen — Geräteliste und Verbindungszustand. ContentView
     // bekommt dadurch weiterhin keinen AudioOutput zu sehen.
     let midiInput:     MIDIInputManager
+    let worldStatus:   WorldStatus
 
     init(scene: HarmonyScene,
          flightController: FlightController,
          targetingModel: TargetingOverlayModel,
          stopAllAction: @escaping () -> Void,
          worldInfo: RuntimeWorldInfo,
-         midiInput: MIDIInputManager) {
+         midiInput: MIDIInputManager,
+         worldStatus: WorldStatus) {
         self.scene                = scene
         self._flightController    = ObservedObject(wrappedValue: flightController)
         self._targetingModel      = ObservedObject(wrappedValue: targetingModel)
@@ -38,11 +41,15 @@ struct ContentView: View {
         self.stopAllAction        = stopAllAction
         self.worldInfo            = worldInfo
         self.midiInput            = midiInput
+        self.worldStatus          = worldStatus
     }
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            // Neue Welt = neue SCNView (R8-UI-3): `updateNSView` übernimmt keine
+            // Szene, daher Identität an die Szene binden.
             SceneKitView(scene: scene, flightController: flightController, targetingModel: targetingModel)
+                .id(ObjectIdentifier(scene))
                 .ignoresSafeArea()
 
             // Lock-On Targeting Overlay
@@ -55,12 +62,7 @@ struct ContentView: View {
                 topDisplay
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16)
-                            .fill(Color(red:0.02,green:0.02,blue:0.10,opacity:0.72))
-                            .overlay(RoundedRectangle(cornerRadius: 16)
-                                .stroke(Color.white.opacity(0.07), lineWidth: 1))
-                    )
+                    .background(StudioPanelBackground(cornerRadius: 14, opacity: 0.96))
                     .padding(.top, 28)
                 Spacer()
             }
@@ -72,7 +74,7 @@ struct ContentView: View {
                     bottomDashboard
                     Spacer()
                     if flightController.showSettingsPanel {
-                        SettingsPanel(midiInput: midiInput,
+                        SettingsPanel(midiInput: midiInput, world: worldStatus,
                                       onClose: { flightController.showSettingsPanel = false })
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                             .padding(.bottom, 16)
@@ -212,9 +214,8 @@ struct ContentView: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(Color.black.opacity(0.65))
-                .overlay(RoundedRectangle(cornerRadius: 10)
+            StudioGlass(cornerRadius: 8)
+                .overlay(RoundedRectangle(cornerRadius: 8)
                     .stroke(sector != nil
                             ? stickColor.opacity(0.30)
                             : Color.white.opacity(0.08),
@@ -293,6 +294,8 @@ struct ContentView: View {
             VStack(spacing: 4) {
                 SpeedGauge(speed: flightController.currentSpeed,
                            maxSpeed: Float(settings.flight.maxSpeed))
+                    .padding(4)
+                    .background(StudioWell(cornerRadius: 70))
                 // Autopilot-Badge
                 if settings.flight.autopilotEnabled {
                     Text("✈ AUTO", bundle: .module)
@@ -330,7 +333,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("hud.melody.preset", bundle: .module)
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.25))
+                        .foregroundColor(StudioMaterials.secondaryOnDark)
                         .tracking(1.5)
                     HStack(spacing: 8) {
                         Text("L1 · R1", bundle: .module)
@@ -339,6 +342,8 @@ struct ContentView: View {
                         Text(flightController.melodyPresetName)
                             .font(.system(size: 18, weight: .bold, design: .monospaced))
                             .foregroundColor(melodyColor)
+                            .padding(.horizontal, 8).padding(.vertical, 3)
+                            .background(StudioGlass())
                             .animation(.easeInOut(duration: 0.2),
                                        value: flightController.melodyPresetName)
                     }
@@ -356,16 +361,10 @@ struct ContentView: View {
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundColor(flightController.showCockpitPanel
                                          ? Color(red: 1.0, green: 0.72, blue: 0.1)
-                                         : .white.opacity(0.28))
+                                         : .white.opacity(0.75))
                         .padding(.horizontal, 8).padding(.vertical, 5)
-                        .background(
-                            RoundedRectangle(cornerRadius: 5)
-                                .fill(flightController.showCockpitPanel
-                                      ? Color(red: 1.0, green: 0.72, blue: 0.1).opacity(0.15)
-                                      : Color.white.opacity(0.05))
-                        )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(StudioKeyStyle(active: flightController.showCockpitPanel))
 
                     Button {
                         flightController.showSettingsPanel.toggle()
@@ -373,18 +372,20 @@ struct ContentView: View {
                         HStack(spacing: 5) {
                             Text("Tab", bundle: .module)
                                 .font(.system(size: 10, design: .monospaced))
-                                .foregroundColor(.white.opacity(0.20))
+                                .foregroundColor(.white.opacity(0.55))
                             Text("⚙", bundle: .module)
                                 .font(.system(size: 14))
-                                .foregroundColor(flightController.showSettingsPanel
-                                                 ? .white.opacity(0.7) : .white.opacity(0.22))
+                                .foregroundColor(.white.opacity(0.85))
                         }
+                        .padding(.horizontal, 8).padding(.vertical, 3)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(StudioKeyStyle(active: flightController.showSettingsPanel))
                 }
 
                 // Aktive Welt + Version (3.9.2: an worldInfo statt hart an NetworkParser gekoppelt)
                 worldStatusLine
+                // Hinweis der Welt bzw. der Projektübernahme (beobachtet; R8-3c)
+                WorldNoticeLine(status: worldStatus)
             }
             .padding(.horizontal, 18)
 
@@ -403,15 +404,7 @@ struct ContentView: View {
             .padding(.horizontal, 14)
         }
         .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(Color(red: 0.03, green: 0.04, blue: 0.14, opacity: 0.94))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(Color.white.opacity(0.07), lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(0.6), radius: 20, y: 4)
-        )
+        .background(StudioPanelBackground(cornerRadius: 14, opacity: 0.96))
         .padding(.horizontal, 20)
         .padding(.bottom, 18)
     }
@@ -431,16 +424,16 @@ struct ContentView: View {
         Group {
             switch worldInfo.kind {
             case .explore:
-                let netDef = NetworkParser.definitions[min(settings.harmony.networkIndex,
-                                                           NetworkParser.definitions.count - 1)]
+                let netDef = NetworkParser.definitions[NetworkParser.clampedIndex(settings.harmony.networkIndex)]
                 Text("\(netDef.emoji) \(netDef.name)  ·  Explore  ·  v\(appVersion)", bundle: .module)
+                    .tracking(0.8)   // am Text: auf einer View erst ab macOS 13 (R8-0e)
             case .mapPreview:
                 Text("\(worldInfo.emoji) \(worldInfo.displayName)  ·  HarmonyWeb (\(worldInfo.layer ?? "–"))  ·  v\(appVersion)", bundle: .module)
+                    .tracking(0.8)
             }
         }
         .font(.system(size: 9, weight: .medium, design: .monospaced))
         .foregroundColor(.white.opacity(0.22))
-        .tracking(0.8)
     }
 
     // Farben
@@ -453,10 +446,7 @@ struct ContentView: View {
     // Dynamische Werte (Akkordnamen wie "Cmaj7") sind keine Keys → Fallback auf Literal.
     private func midiRow(_ active: Bool, color: Color, label: LocalizedStringKey) -> some View {
         HStack(spacing: 11) {
-            Circle()
-                .fill(active ? color : Color.white.opacity(0.10))
-                .frame(width: 14, height: 14)
-                .shadow(color: active ? color.opacity(0.8) : .clear, radius: 6)
+            StudioLED(color: color, isOn: active, size: 12)
                 .animation(.easeInOut(duration: 0.08), value: active)
             Text(label, bundle: .module)
                 .font(.system(size: 17, weight: active ? .bold : .regular, design: .monospaced))
@@ -507,7 +497,7 @@ struct SensorPanel: View {
 
         return VStack(spacing: 3) {
             ZStack {
-                Circle().fill(Color.black.opacity(0.55)).frame(width: size, height: size)
+                StudioGlass(cornerRadius: size / 2).frame(width: size, height: size)
                 Circle().stroke(color.opacity(0.55), lineWidth: 1.5).frame(width: size, height: size)
                 Circle().stroke(Color.white.opacity(0.08), lineWidth: 1)
                     .frame(width: dotR * 4, height: dotR * 4)
@@ -533,7 +523,7 @@ struct SensorPanel: View {
             }
             Text("TILT", bundle: .module)
                 .font(.system(size: 7, weight: .bold, design: .monospaced))
-                .foregroundColor(color.opacity(0.7)).tracking(1.2)
+                .foregroundColor(StudioMaterials.secondaryOnDark).tracking(1.2)
         }
     }
 
@@ -548,8 +538,7 @@ struct SensorPanel: View {
 
         return VStack(spacing: 3) {
             ZStack {
-                RoundedRectangle(cornerRadius: 5)
-                    .fill(Color.black.opacity(0.55))
+                StudioGlass(cornerRadius: 5)
                     .frame(width: w, height: h)
                 RoundedRectangle(cornerRadius: 5)
                     .stroke(color.opacity(0.50), lineWidth: 1.2)
@@ -568,23 +557,21 @@ struct SensorPanel: View {
             }
             Text("PAD", bundle: .module)
                 .font(.system(size: 7, weight: .bold, design: .monospaced))
-                .foregroundColor(color.opacity(0.7)).tracking(1.2)
+                .foregroundColor(StudioMaterials.secondaryOnDark).tracking(1.2)
         }
     }
 
     // ── Rotationsrate-Balken ──────────────────────────────────────────────
     private var rotationBar: some View {
         let totalW: CGFloat = 114  // Gesamtbreite: Gyro(46) + gap(10) + Pad(62) = 118 ≈ 114
-        let color = active && motionAvail ? teal : dim
 
         return VStack(alignment: .leading, spacing: 2) {
             Text("ROT", bundle: .module)
                 .font(.system(size: 7, weight: .bold, design: .monospaced))
-                .foregroundColor(color.opacity(0.7)).tracking(1.2)
+                .foregroundColor(StudioMaterials.secondaryOnDark).tracking(1.2)
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(Color.white.opacity(0.06))
-                    .frame(width: totalW, height: 5)
+                StudioGlass(cornerRadius: 2)
+                    .frame(width: totalW, height: 6)
                 RoundedRectangle(cornerRadius: 2)
                     .fill(active && motionAvail ? teal.opacity(0.75) : dim.opacity(0.4))
                     .frame(width: max(2, CGFloat(rotationMag) * totalW), height: 5)
@@ -606,10 +593,12 @@ struct SpeedGauge: View {
 
     var body: some View {
         ZStack {
+            // Glas-Zifferblatt innen
+            StudioGlass(cornerRadius: 50).frame(width: 100, height: 100)
             // Hintergrund-Bogen 270°
             Circle()
                 .trim(from: 0, to: 0.75)
-                .stroke(Color.white.opacity(0.06),
+                .stroke(Color.black.opacity(0.55),
                         style: StrokeStyle(lineWidth: 9, lineCap: .round))
                 .rotationEffect(.degrees(135))
 
@@ -617,7 +606,7 @@ struct SpeedGauge: View {
             ForEach(0..<6, id: \.self) { i in
                 let angle = 135.0 + Double(i) * 54.0
                 Rectangle()
-                    .fill(Color.white.opacity(0.18))
+                    .fill(StudioMaterials.primaryOnDark.opacity(0.7))
                     .frame(width: 1.5, height: 6)
                     .offset(y: -46)
                     .rotationEffect(.degrees(angle))
@@ -641,7 +630,7 @@ struct SpeedGauge: View {
                     .shadow(color: gaugeColor.opacity(0.7), radius: 10)
                 Text("SPEED", bundle: .module)
                     .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white.opacity(0.28))
+                    .foregroundColor(StudioMaterials.secondaryOnDark)
                     .tracking(2.5)
             }
         }
@@ -684,11 +673,9 @@ struct CockpitControlPanel: View {
                             Button(keyNames[i]) { s.harmony.keyCenter = i - 1 }
                                 .font(.system(size: 12, weight: sel ? .bold : .regular,
                                               design: .monospaced))
-                                .foregroundColor(sel ? .black : .white.opacity(0.60))
+                                .foregroundColor(sel ? .black : .white.opacity(0.80))
                                 .padding(.horizontal, 7).padding(.vertical, 5)
-                                .background(RoundedRectangle(cornerRadius: 5)
-                                    .fill(sel ? amber : Color.white.opacity(0.08)))
-                                .buttonStyle(.plain)
+                                .buttonStyle(StudioKeyStyle(tint: sel ? amber : StudioMaterials.plasticKey, active: sel))
                         }
                     }
                 }
@@ -748,16 +735,9 @@ struct CockpitControlPanel: View {
                             Text("ALL NOTES OFF", bundle: .module)
                                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                         }
-                        .foregroundColor(red)
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(
-                            RoundedRectangle(cornerRadius: 6)
-                                .fill(red.opacity(0.12))
-                                .overlay(RoundedRectangle(cornerRadius: 6)
-                                    .stroke(red.opacity(0.40), lineWidth: 1))
-                        )
+                        .padding(.horizontal, 12).padding(.vertical, 8)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(StudioPanicStyle())
                 }
                 .padding(.horizontal, 14)
 
@@ -773,7 +753,7 @@ struct CockpitControlPanel: View {
             }
             .padding(.vertical, 12)
         }
-        .background(Color(red:0.04, green:0.05, blue:0.12, opacity:0.97))
+        .background(StudioMetalSurface(metal: .darkMetal))
         .overlay(Rectangle().frame(height: 1).foregroundColor(.white.opacity(0.12)),
                  alignment: .top)
     }
@@ -851,6 +831,8 @@ struct CockpitControlPanel: View {
 
 struct SettingsPanel: View {
     @ObservedObject var midiInput: MIDIInputManager
+    /// Aktive Welt (Ebenen der geladenen Karte, Hinweis), R8-UI-3.
+    @ObservedObject var world: WorldStatus
     var onClose: () -> Void = {}
     @ObservedObject private var s = AppSettings.shared
 
@@ -887,9 +869,13 @@ struct SettingsPanel: View {
                     if s.worldSelection.mode == .harmonyWeb {
                         ForEach(HarmonyWebMapCatalog.allCases) { map in
                             let isSelected = s.worldSelection.harmonyWebMap == map && s.worldSelection.externalMapFileName == nil
+                                && !s.worldSelection.usesProjectMap
                             Button(action: {
-                                s.worldSelection.harmonyWebMap = map
-                                s.worldSelection.externalMapFileName = nil
+                                var sel = s.worldSelection          // ein ganzer Wert (R8-UI-3)
+                                sel.harmonyWebMap = map
+                                sel.externalMapFileName = nil
+                                sel.usesProjectMap = false
+                                s.worldSelection = sel
                             }) {
                                 HStack(spacing: 10) {
                                     Text(map.displayName)
@@ -919,10 +905,14 @@ struct SettingsPanel: View {
                                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
                                 .foregroundColor(.white.opacity(0.45))
                             ForEach(importedMaps) { entry in
-                                let isSelected = s.worldSelection.externalMapFileName == entry.fileName
+                                let isSelected = !s.worldSelection.usesProjectMap
+                                    && s.worldSelection.externalMapFileName == entry.fileName
                                 Button(action: {
                                     guard entry.isLoadable else { return }
-                                    s.worldSelection.externalMapFileName = entry.fileName
+                                    var sel = s.worldSelection      // ein ganzer Wert
+                                    sel.externalMapFileName = entry.fileName
+                                    sel.usesProjectMap = false
+                                    s.worldSelection = sel
                                 }) {
                                     HStack(spacing: 10) {
                                         VStack(alignment: .leading, spacing: 1) {
@@ -955,7 +945,39 @@ struct SettingsPanel: View {
                             }
                         }
                     }
-                    Text("settings.world.restart.desc", bundle: .module)
+                    // Ebene der geladenen Karte (live, R8-UI-3) — ganzer Auswahlwert.
+                    if world.layerChoiceAvailable(for: AppModel.worldRequest(for: s.worldSelection,
+                                                                             projectMap: world.request.projectMap)) {
+                        HStack(spacing: 6) {
+                            Text("settings.world.layer", bundle: .module)
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundColor(.white.opacity(0.6))
+                            ForEach(world.info.availableLayers, id: \.self) { layer in
+                                let on = world.info.layer == layer
+                                let shown = world.request
+                                Button(layer) {
+                                    // Beim Schreiben erneut prüfen: Karte der Liste noch geladen und gewählt.
+                                    if let sel = world.selecting(layer: layer, shownFor: shown, in: s.worldSelection) {
+                                        s.worldSelection = sel
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 11, design: .monospaced))
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(on ? Color.white.opacity(0.15) : Color.clear)
+                                .cornerRadius(5)
+                                .foregroundColor(on ? .cyan : .white.opacity(0.7))
+                            }
+                        }
+                        .padding(.top, 6)
+                    }
+                    if let notice = world.notice {
+                        Text(notice)
+                            .font(.system(size: 10, design: .monospaced))
+                            .foregroundColor(.orange.opacity(0.85))
+                            .padding(.top, 4)
+                    }
+                    Text("settings.world.switch.desc", bundle: .module)
                         .font(.system(size: 10, design: .monospaced))
                         .foregroundColor(.white.opacity(0.38))
                         .padding(.top, 2)
@@ -1123,13 +1145,13 @@ struct SettingsPanel: View {
                     // ── Visual-Stil ────────────────────────────────────────
                     Text("settings.chord.style", bundle: .module).font(.system(size: 12, weight: .medium))
                         .foregroundColor(.white.opacity(0.75))
-                    // 5 Modi als Button-Grid — Keys werden in Localizable.strings aufgelöst
+                    // 6 Modi als Button-Grid — Keys werden in Localizable.strings aufgelöst
                     let visualLabels = ["settings.visual.style.spheres", "settings.visual.style.voxel",
                                         "settings.visual.style.minimal", "settings.visual.style.c64",
-                                        "settings.visual.style.pril"]
+                                        "settings.visual.style.pril", "settings.visual.style.soundsphere"]
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()),
                                         GridItem(.flexible())], spacing: 6) {
-                        ForEach(0..<5) { idx in
+                        ForEach(0..<6) { idx in
                             Button(action: { s.render.chordVisualMode = idx }) {
                                 Text(LocalizedStringKey(visualLabels[idx]), bundle: .module)
                                     .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -1152,6 +1174,7 @@ struct SettingsPanel: View {
                         case 2: Text("settings.visual.mode.2.desc", bundle: .module)
                         case 3: Text("settings.visual.mode.3.desc", bundle: .module)
                         case 4: Text("settings.visual.mode.4.desc", bundle: .module)
+                        case 5: Text("settings.visual.mode.5.desc", bundle: .module)
                         default: Text("settings.visual.mode.0.desc", bundle: .module)
                         }
                     }
@@ -1243,6 +1266,8 @@ struct SettingsPanel: View {
                     settingsSlider("settings.bass.vel",      value: $s.midi.bassVelocity,  range: 1...127,  unit: "")
                     settingsSlider("settings.melody.vel.max", value: $s.midi.melodyVelMax, range: 20...127, unit: "")
                 }
+                // R8-2c: Raster für Akkorde und Bass; Tempo des Transports.
+                GridSettingsSection()
                 settingsSection("settings.section.melody.tempo") {
                     settingsSliderF("settings.tempo.factor", value: $s.midi.melodyTempo, range: 0.25...4.0, decimals: 2)
                 }
@@ -1312,13 +1337,7 @@ struct SettingsPanel: View {
             .padding(18)
         }
         .frame(width: 320)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(red:0.04, green:0.05, blue:0.16, opacity:0.97))
-                .overlay(RoundedRectangle(cornerRadius: 12)
-                    .stroke(Color.white.opacity(0.10), lineWidth: 1))
-                .shadow(color: .black.opacity(0.6), radius: 24, y: 4)
-        )
+        .background(StudioPanelBackground(cornerRadius: 12))
         .cornerRadius(12)
         .padding(16)
     }
@@ -1554,6 +1573,76 @@ struct SettingsPanel: View {
                     .foregroundColor(.white.opacity(0.65))
                     .font(.system(size: 16, weight: .bold, design: .monospaced))
             }
+        }
+    }
+}
+
+// MARK: – Raster-Abschnitt (R8-2c)
+
+struct GridSettingsSection: View {
+    @ObservedObject private var s = AppSettings.shared
+    private let accent = Color(red: 0.4, green: 0.85, blue: 1.0)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("settings.section.grid", bundle: .module)
+                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .foregroundColor(.white.opacity(0.5))
+            HStack(spacing: 6) {
+                ForEach(QuantizeGrid.allCases, id: \.self) { g in gridButton(g) }
+            }
+            HStack {
+                Text("settings.grid.bpm", bundle: .module)
+                    .font(.system(size: 11, design: .monospaced)).foregroundColor(.white.opacity(0.7))
+                Spacer()
+                Text(verbatim: String(format: "%.0f", s.midi.transportBPM))
+                    .font(.system(size: 11, design: .monospaced)).foregroundColor(accent)
+            }
+            Slider(value: $s.midi.transportBPM, in: 40...240, step: 1)
+            Toggle(isOn: $s.midi.sendMIDIClock) {
+                Text("settings.grid.sendclock", bundle: .module)
+                    .font(.system(size: 11, design: .monospaced)).foregroundColor(.white.opacity(0.7))
+            }
+            .toggleStyle(.switch)
+            Toggle(isOn: $s.midi.followMIDIClock) {
+                Text("settings.grid.followclock", bundle: .module)
+                    .font(.system(size: 11, design: .monospaced)).foregroundColor(.white.opacity(0.7))
+            }
+            .toggleStyle(.switch)
+            Text("settings.grid.desc", bundle: .module)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundColor(.white.opacity(0.38))
+        }
+        .padding(.vertical, 6)
+    }
+
+    private func gridButton(_ g: QuantizeGrid) -> some View {
+        let on = s.midi.quantizeGrid == g
+        return Button(action: { s.midi.quantizeGrid = g }) {
+            // Schlüssel erst als String bauen: eine Interpolation direkt in
+            // LocalizedStringKey sucht „settings.grid.%@“.
+            Text(LocalizedStringKey("settings.grid." + g.rawValue), bundle: .module)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundColor(on ? accent : .white.opacity(0.7))
+                .padding(.vertical, 3).padding(.horizontal, 6)
+                .background(on ? Color.white.opacity(0.10) : Color.clear)
+                .cornerRadius(5)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Hinweis aus `WorldStatus.notice` im Hauptfenster (z. B. Projektübernahme
+/// wartet auf die Audioverarbeitung); verschwindet, wenn der Hinweis endet.
+struct WorldNoticeLine: View {
+    @ObservedObject var status: WorldStatus
+
+    var body: some View {
+        if let notice = status.notice {
+            Text(notice)
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .foregroundColor(.orange.opacity(0.85))
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

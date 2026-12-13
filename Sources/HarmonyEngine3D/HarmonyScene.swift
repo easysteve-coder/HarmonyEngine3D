@@ -88,7 +88,7 @@ final class HarmonyScene: SCNScene {
     // Kandidatenwahl und Notes lesen ausschließlich chordAnchorPositions und werden von
     // hier nie beeinflusst. Nur im JSON-Web-Modus aktiv (echtes Graph/Layer-Wissen aus
     // jsonWebMap); ohne Map-Info bleibt triggerHarmonicImpulse ein stabiler No-op.
-    private struct ChordImpulse {
+    struct ChordImpulse {
         var amplitude: Float        // 0...1, zerfällt linear auf 0
         var direction: simd_float3  // normiert, vom Nachbarn zum Impulsursprung
     }
@@ -161,7 +161,7 @@ final class HarmonyScene: SCNScene {
         // morphingIntensity (Phase 3.9.4c) — reiner Render-Multiplikator. Bei 0.0 fällt der
         // Offset auf .zero, der Zerfall selbst (chordImpulses-State) läuft unverändert weiter,
         // damit ein späteres Hochregeln des Reglers ohne Neuauslösung sofort sichtbar wird.
-        let morphing = Float(AppSettings.shared.render.morphingIntensity)
+        let morphing = Float(settings.render.morphingIntensity)
 
         for key in expired {
             chordImpulses.removeValue(forKey: key)
@@ -174,10 +174,10 @@ final class HarmonyScene: SCNScene {
     }
 
     // ── Licht-Flash bei Akkord-Trigger ───────────────────────────────────
-    private let chordFlashNode = SCNNode()
+    let chordFlashNode = SCNNode()
 
     // ── Direktionales Hauptlicht (für Qualitäts-Toggle) ──────────────────
-    private var directionalLightNode: SCNNode?
+    var directionalLightNode: SCNNode?
 
     private(set) var chordDataMap:   [String: ChordData] = [:]
     private var portalBassNote:      [String: Int]        = [:]
@@ -210,7 +210,106 @@ final class HarmonyScene: SCNScene {
     // HarmonyScene behält nur noch die Render-/Positions-Datenschicht
     // (chordDataMap/chordAnchorPositions/bassPortalPositions/cloudNodes/
     // portalBassNote) und die SceneKit-Helfer, siehe InteractionRuntime.swift.
-    private var interactionRuntime = InteractionRuntime()
+    private(set) var interactionRuntime = InteractionRuntime()
+
+    // ── Einstellungen dieses Frames (R8-0a) ──────────────────────────────
+    // Eine unveränderliche Kopie pro Frame, geholt in `beginFrame()` am
+    // Anfang von `renderer(_:updateAtTime:)`. Alle Lesezugriffe der Szene
+    // gehen hierhin, nie live auf `AppSettings` (Main schreibt dort).
+    // Geschrieben nur in init und beginFrame (Render-Thread).
+    private(set) var settings: SettingsSnapshot = AppSettings.shared.currentSnapshot()
+
+    /// Holt die Einstellungskopie für den kommenden Frame. Einziger Aufrufer:
+    /// `SceneKitView.Coordinator.renderer(_:updateAtTime:)`, vor allem anderen;
+    /// dieselbe Kopie geht von dort auch an den FlightController.
+    ///
+    /// Einstellungsabhängige Neuaufbauten, die sofort greifen sollen, leitet
+    /// die Szene hier aus dem Vergleich alt/neu ab, statt sie sich von Main
+    /// einreihen zu lassen: ein von Main eingereihter Befehl könnte sonst
+    /// noch im laufenden Frame mit der alten Kopie verbraucht werden
+    /// (Codex-Gegenbeispiel R8-0a, Kanten bleiben aus).
+    func beginFrame() {
+        // Reihenfolge ist Vertrag: erst die Inbox abholen, dann die Kopie
+        // lesen. Jeder abgeholte Befehl wurde vor diesem Lesen eingereiht und
+        // sieht damit mindestens die Einstellungen seiner Entstehung (auch ein
+        // Chunk-Rebuild, dessen Frame länger als der 400-ms-Debounce stand).
+        let incoming = inbox.drain()
+        let previous = settings
+        settings = AppSettings.shared.currentSnapshot()
+        schedule.admit(incoming)
+        schedule.admit(Self.renderCommands(settingsChangedFrom: previous, to: settings))
+    }
+
+    /// Befehle, die eine Einstellungsänderung zwischen zwei Frame-Kopien sofort
+    /// auslöst. Bisher nur die Kantenanzeige; Chunk-Neuaufbauten bleiben bewusst
+    /// beim 400-ms-entprellten Publisher (Schieberegler sollen nicht pro Frame
+    /// neu bauen).
+    static func renderCommands(settingsChangedFrom old: SettingsSnapshot,
+                               to new: SettingsSnapshot) -> [RenderCommand] {
+        var commands: [RenderCommand] = []
+        if new.render.showNetworkEdges != old.render.showNetworkEdges {
+            commands.append(.edgeRebuild)
+        }
+        return commands
+    }
+
+    // ── Frame-Treiber (R8-0a) ───────────────────────────────────────────
+    // Genau ein Treiber darf die Szene fortschreiben. `runFrame` serialisiert
+    // zusätzlich die Frames selbst: ein abgelöster Treiber, dessen Callback
+    // gerade läuft, überlappt nie mit dem Frame seines Nachfolgers.
+    private let activeFrameDriver = LockedValue<UUID?>(nil)
+    private let frameLock = NSLock()
+
+    /// Dauerhaft stillgelegt (Weltwechsel, R8-UI-3); nur unter `frameLock`
+    /// geschrieben.
+    private let retired = LockedValue(false)
+
+    /// Weltwechsel (Main): wartet einen laufenden Frame ab (dieselbe Sperre
+    /// wie `runFrame`), legt die Szene dauerhaft still und beendet ihre Abos.
+    /// Danach läuft kein Frame und kein Szenen-Callback dieser Welt mehr.
+    func retire() {
+        frameLock.lock()
+        retired.set(true)
+        activeFrameDriver.set(nil)
+        frameLock.unlock()
+        settingsCancellables.removeAll()
+    }
+
+    var isRetired: Bool { retired.get() }
+
+    /// Meldet einen neuen Treiber an; ein bisheriger ist damit abgelöst.
+    /// Eine stillgelegte Szene nimmt keinen Treiber mehr an.
+    func registerFrameDriver() -> UUID {
+        let id = UUID()
+        frameLock.lock()
+        if !retired.get() { activeFrameDriver.set(id) }
+        frameLock.unlock()
+        return id
+    }
+
+    /// Meldet `id` ab, falls er noch der aktive Treiber ist.
+    func releaseFrameDriver(_ id: UUID) {
+        activeFrameDriver.mutate { if $0 == id { $0 = nil } }
+    }
+
+    /// Führt `body` als Frame aus, wenn `driver` der aktive Treiber ist.
+    /// - Returns: false, wenn der Treiber abgelöst ist (nichts ausgeführt).
+    @discardableResult
+    func runFrame(driver: UUID, _ body: () -> Void) -> Bool {
+        frameLock.lock()
+        defer { frameLock.unlock() }
+        guard !retired.get(), activeFrameDriver.get() == driver else { return false }
+        body()
+        return true
+    }
+
+    /// Ein vollständiger Frame ohne SceneKit-Typen beim Aufrufer: Kopie holen,
+    /// Befehle anwenden, Nähe auswerten — dieselbe Reihenfolge wie im
+    /// Renderer-Delegate. Für Tests und künftige Treiber ohne SCNView.
+    func advanceFrame(cameraPosition: simd_float3, deltaTime: Float) {
+        beginFrame()
+        updateProximity(cameraPosition: SCNVector3(cameraPosition), deltaTime: deltaTime)
+    }
 
     // ── Chord-Pool + Kanten ──────────────────────────────────────────────
     private var allChords: [ChordData] = []
@@ -228,23 +327,28 @@ final class HarmonyScene: SCNScene {
     // ── Melodie-Presets ──────────────────────────────────────────────────
     //
     //  MelodyEngine (Presets/Skalen/Voice-Leading) lebt seit Runde 027 /
-    //  E-06b in interactionRuntime. HarmonyScene delegiert nextMelodyPreset/
-    //  prevMelodyPreset und feuert Callbacks.
+    //  E-06b in interactionRuntime. Der Wechsel kommt als RenderCommand und
+    //  wird auf dem Render-Thread angewendet (R8-0a), danach feuert der Callback.
     //  Umschalten per L1 / R1 am Controller (OutputCoordinator verdrahtet das).
 
     var currentMelodyPresetName: String { interactionRuntime.currentMelodyPresetName }
 
-    func nextMelodyPreset() {
-        let name = interactionRuntime.nextMelodyPreset()
-        onMelodyPresetChanged?(name)
+    /// Von jedem Thread aufrufbar (L1/R1 kommen auf Main): reiht den Wechsel
+    /// nur ein. Ausgeführt wird er beim nächsten Drain auf dem Render-Thread,
+    /// dem einzigen Besitzer von `interactionRuntime` (R8-0a).
+    func requestMelodyPresetStep(_ delta: Int) {
+        submitFromOutside(.melodyPresetStep(delta))
     }
-    func prevMelodyPreset() {
-        let name = interactionRuntime.prevMelodyPreset()
+
+    private func applyMelodyPresetStep(_ delta: Int) {
+        guard delta != 0 else { return }
+        let name = delta > 0 ? interactionRuntime.nextMelodyPreset()
+                             : interactionRuntime.prevMelodyPreset()
         onMelodyPresetChanged?(name)
     }
 
     // ── Chunk-System ─────────────────────────────────────────────────────
-    private var loadedChunks:   [ChunkCoord: [SCNNode]] = [:]
+    private(set) var loadedChunks: [ChunkCoord: [SCNNode]] = [:]
     private var lastChunkCenter = ChunkCoord(x: Int.max, y: Int.max, z: Int.max)
     private var chunkLoadQueue: [ChunkCoord] = []   // gestaffelt: max 2 pro Frame
 
@@ -253,23 +357,33 @@ final class HarmonyScene: SCNScene {
     private let chunkLogic = ChunkLogic(chunkSize: 160.0, loadRadius: 3)
 
     // ── Trigger-Radien: live aus AppSettings ─────────────────────────────
-    private var chordTrigger:  CGFloat { CGFloat(AppSettings.shared.harmony.chordTrigger)  }
-    private var portalTrigger: CGFloat { CGFloat(AppSettings.shared.harmony.portalTrigger) }
-    private var cloudTrigger:  CGFloat { CGFloat(AppSettings.shared.harmony.cloudTrigger)  }
+    private var chordTrigger:  CGFloat { CGFloat(settings.harmony.chordTrigger)  }
+    private var portalTrigger: CGFloat { CGFloat(settings.harmony.portalTrigger) }
+    private var cloudTrigger:  CGFloat { CGFloat(settings.harmony.cloudTrigger)  }
 
     // ── Combine-Abonnements ───────────────────────────────────────────────
     private var settingsCancellables = Set<AnyCancellable>()
 
-    // ── Render-Commands: thread-sichere Queue statt loser Pending-Flags ───
-    // Runde 025 / E-05. Settings-Änderungen (Main-Thread-Combine-Sinks) und
-    // interne Render-Thread-Kaskaden (z. B. reloadAllChunks() → .visibilityRebuild)
-    // enqueuen gleichermaßen über enqueueRenderCommand(_:) — von jedem Thread
-    // sicher aufrufbar. Konsumiert wird ausschließlich innerhalb von
-    // updateProximity(...) (Render-Thread), siehe drainRenderCommands(phase:).
-    private let commandQueue = RenderCommandQueue()
+    // ── Render-Commands (Runde 025 / E-05, Reihenfolge R8-0a) ─────────────
+    // Zwei Wege, streng getrennt:
+    //   - `inbox`: einziger Eingang von außen (Main-Sinks, L1/R1), von jedem
+    //     Thread über `submitFromOutside(_:)`. Abgeholt genau einmal pro Frame
+    //     in `beginFrame()`.
+    //   - `schedule`: render-lokale, geordnete Liste des Frames; interne
+    //     Kaskaden (reload → visibilityRebuild, Chunk-Load → edgeRebuild)
+    //     kommen über `enqueueRenderCommand(_:)` direkt hierher.
+    // Siehe RenderCommandSchedule in RenderCommand.swift.
+    private let inbox = RenderCommandQueue()
+    private var schedule = RenderCommandSchedule()
 
+    /// Nur Render-Thread (oder Aufbau vor dem ersten Frame).
     private func enqueueRenderCommand(_ command: RenderCommand) {
-        commandQueue.enqueue(command)
+        schedule.admit([command])
+    }
+
+    /// Von jedem Thread: Befehl für den nächsten Frame einreihen.
+    func submitFromOutside(_ command: RenderCommand) {
+        inbox.enqueue(command)
     }
 
     private var curatedNetworkFilename   = ""             // aktiver kuratierter Layout-Typ
@@ -295,7 +409,7 @@ final class HarmonyScene: SCNScene {
 
     // ── Kuratierter Modus (Status Quo Easter Egg) ─────────────────────────
     // Statt unendlichem Raum: feste Bühnen-Aufstellung mit wenigen Objekten
-    private var curatedMode            = false
+    private(set) var curatedMode       = false
     private let curatedCoord           = ChunkCoord(x: 999999, y: 999999, z: 999999)
 
     // ── JSON-Web-Modus (Entwicklungsmodus ab v1) ───────────────────────────
@@ -404,7 +518,7 @@ final class HarmonyScene: SCNScene {
     // Bis dahin bleibt die Chunk-Generierung von der GraphEngine unbeeinflusst.
 
     /// Töne des aktuell aktiven Akkords – für Chord-Tone-Spieler am linken Stick
-    var activeChordNotes: [Int] {
+    private var activeChordNotes: [Int] {
         guard let name = interactionRuntime.activeKey,
               let data = chordDataMap[name] else { return [] }
         return data.midiNotes
@@ -412,11 +526,20 @@ final class HarmonyScene: SCNScene {
 
     /// Töne des nächsten Akkords (aktiv ODER nur in der Annäherungs-Zone).
     /// Damit ist der linke Stick schon benutzbar bevor der Trigger ausgelöst wird.
-    var nearestChordNotes: [Int] {
+    /// Render-Thread-intern; nach außen nur über `publishedNearestChordNotes`.
+    private var nearestChordNotesNow: [Int] {
         if let name = interactionRuntime.activeKey,   let data = chordDataMap[name] { return data.midiNotes }
         if let name = interactionRuntime.lastApproachKey, let data = chordDataMap[name] { return data.midiNotes }
         return []
     }
+
+    /// Von der Szene am Ende jedes Frames abgelegte Kopie von
+    /// `nearestChordNotesNow` (R8-0a). Der linke Stick (Main) liest nur diese
+    /// Kopie, nie `interactionRuntime`/`chordDataMap` direkt.
+    private let publishedNearestChordNotes = LockedValue<[Int]>([])
+
+    /// Thread-sicher: Akkordtöne des nächsten Akkords, Stand letzter Frame.
+    var nearestChordNotes: [Int] { publishedNearestChordNotes.get() }
 
     /// Alle aktuell geladenen Akkord-Nodes als SceneKit-freie LocalNode-Liste.
     /// Anker-Position und Spieler-Distanz werden hier berechnet (Phase 3.9.3a:
@@ -433,6 +556,10 @@ final class HarmonyScene: SCNScene {
             return LocalNode(id: key, chordName: chordData.name, position: pos, distance: dist)
         }
     }
+
+    // Kandidaten-Glow-Zustand (Logik weiter unten, Weltprojektion).
+    private struct CandidateGlow { var amplitude: Float }  // 0...1, zerfällt linear auf 0
+    private var chordCandidateGlow: [String: CandidateGlow] = [:]
 
     // MARK: – RuntimeHarmonik-Schnittstelle
 
@@ -499,10 +626,23 @@ final class HarmonyScene: SCNScene {
 
     // MARK: – Init
 
-    init(network: ChordNetwork, harmonyMap: HarmonyMap? = nil, layer: String = "functional") {
+    /// - Parameter curated: Explore mit kuratiertem Netz (eigenes Layout) —
+    ///   wie beim Netzwechsel, damit Start und Weltwechsel dieselbe Welt bauen.
+    /// Explore-Netz, das die Szene tatsächlich zeigt (nach ausgeführtem
+    /// Wechsel im Frame; `nil` = HarmonyWeb/unbekannt). Main liest es für den
+    /// Projektschnappschuss — die Einstellung läuft dem Frame voraus
+    /// (Codex-Review R8-UI-4, P5).
+    let shownNetworkIndex = LockedValue<Int?>(nil)
+
+    init(network: ChordNetwork, harmonyMap: HarmonyMap? = nil, layer: String = "functional",
+         curated: (isCurated: Bool, filename: String) = (false, "")) {
         super.init()
         allChords = network.chords
         allEdges  = network.edges
+        if harmonyMap == nil {
+            curatedMode            = curated.isCurated
+            curatedNetworkFilename = curated.filename
+        }
         setupBackground()
         setupLighting()
         setupCamera()
@@ -511,6 +651,11 @@ final class HarmonyScene: SCNScene {
         jsonWebLayer = layer
         if let map = harmonyMap {
             buildJsonWebLayout(map: map)
+        } else if curatedMode {
+            // Vor dem ersten Frame (noch kein Render-Thread): wie `loadNetwork`,
+            // nur die feste Aufstellung — keine prozeduralen Chunks.
+            if curatedNetworkFilename == "network_harmony_codex" { buildHarmonyCodexLayout() }
+            else { buildCuratedLayout() }
         } else {
             updateChunks(cameraPosition: cameraNode.position)
         }
@@ -519,10 +664,14 @@ final class HarmonyScene: SCNScene {
         // Flags werden hier NUR gesetzt – der eigentliche Rebuild passiert
         // am Beginn des nächsten Render-Frames in updateProximity(), damit
         // kein Thread-Konflikt mit dem SceneKit-Render-Thread entsteht.
+        //
+        // Reihenfolge (R8-0a): Der Publisher ist um 400 ms entprellt. Wenn der
+        // Befehl ankommt, ist die neue SettingsSnapshot längst veröffentlicht
+        // und jeder Frame, der ihn verbraucht, hat sie bereits in `settings`.
         AppSettings.shared.chunkRebuildPublisher
             .sink { [weak self] in
-                self?.enqueueRenderCommand(.lightingUpdate)
-                self?.enqueueRenderCommand(.reload)
+                self?.submitFromOutside(.lightingUpdate)
+                self?.submitFromOutside(.reload)
             }
             .store(in: &settingsCancellables)
 
@@ -531,21 +680,23 @@ final class HarmonyScene: SCNScene {
             .map { $0.networkIndex }
             .removeDuplicates()
             .dropFirst()
-            .sink { [weak self] idx in
-                let network = NetworkParser.load(index: idx)
-                let def = NetworkParser.definitions[max(0, min(idx, NetworkParser.definitions.count - 1))]
-                self?.enqueueRenderCommand(.switchNetwork(network, isCurated: def.isCurated, filename: def.filename))
+            // Nutzlast ist vollständig (geladenes Netz); Laden bleibt auf Main.
+            .sink { [weak self] requested in
+                // Bestätigt wird nur ein wirklich geladenes Netz; der Demo-
+                // Ersatz trägt `index: nil` (keine speicherbare Identität).
+                let idx = NetworkParser.clampedIndex(requested)
+                let strict = NetworkParser.loadStrict(index: idx)
+                let def = NetworkParser.definitions[idx]
+                self?.submitFromOutside(.switchNetwork(strict ?? NetworkParser.demo(), isCurated: def.isCurated,
+                                                       filename: def.filename, index: strict == nil ? nil : idx))
             }
             .store(in: &settingsCancellables)
 
-        // Verbindungslinien ein-/ausblenden → auf Render-Thread rebuilden
-        AppSettings.shared.$render
-            .map { $0.showNetworkEdges }
-            .removeDuplicates()
-            .dropFirst()
-            .sink { [weak self] _ in self?.enqueueRenderCommand(.edgeRebuild) }
-            .store(in: &settingsCancellables)
+        // Verbindungslinien ein-/ausblenden: kein Abo mehr — `beginFrame()`
+        // erkennt die Änderung am Kopienvergleich (R8-0a).
     }
+
+    required init?(coder: NSCoder) { fatalError() }
 
     /// Baut die Szene direkt aus einer WorldSession (Runde 020 / E-01) — die
     /// einzige Datenquelle für Map und aktiven Layer im Map-Preview-
@@ -595,320 +746,221 @@ final class HarmonyScene: SCNScene {
         }
     }
 
-    // MARK: – Status Quo Bühnen-Aufstellung 🤘
+}
 
-    private func buildCuratedLayout() {
-        // "In Search of the Fourth Chord" – Status Quo, 2007
-        // Gleichseitiges Dreieck, Seite = 140 · Zentroid bei z ≈ -100
-        // Kamera von weit hinten für dramatischen Überblick
-        let layout: [(name: String, pos: SCNVector3)] = [
-            ("A",  SCNVector3(  0,  0,    -39)),  // I   – Apex (näher)
-            ("D",  SCNVector3(-70,  0,   -160)),  // IV  – Basis links
-            ("E",  SCNVector3( 70,  0,   -160)),  // V   – Basis rechts
-            // Der vierte Akkord: wirklich suuuuhr weit weg
-            ("G",  SCNVector3(  0, 400, -9000)),  // ♭VII – irgendwo da draußen im Universum
-        ]
+// MARK: – Frame-Ablauf: Render-Befehle abarbeiten, Proximity und Chunk-Update
+//
+// In dieser Datei, damit die `private(set)`-Zustände (z. B. `chordDataMap`,
+// `pendingCameraReset`) nur hier geschrieben werden können.
 
-        var curatedNodes: [SCNNode] = []
-        for item in layout {
-            guard let chord = allChords.first(where: { $0.name == item.name }) else { continue }
-            let name = "chord_curated_\(item.name)"
-            chordDataMap[name] = chord
-            let node = makeChordNode(chord: chord, position: item.pos, uniqueName: name)
-            chordNodes[name]   = node
-            chordAnchorPositions[name] = simd3(item.pos)
-            chordRenderOffsets[name]   = .zero
-            applyChordRenderPosition(key: name)
-            rootNode.addChildNode(node)
-            curatedNodes.append(node)
-        }
+extension HarmonyScene {
 
-        // Ein einziger Bass-Portal: A2 (= MIDI 45) in der Mitte des Dreiecks
-        var rng = SeededRNG(seed: 0x5354_4154_5553_5155)  // "STATUSQU"
-        let portal = makeBassPortalNode(bassNote: 45, rng: &rng)
-        let portalName = "portal_curated_sq"
-        portal.position     = SCNVector3(0, -15, -100)
-        portal.name         = portalName
-        portalBassNote[portalName]       = 45
-        bassPortalNodes[portalName]      = portal
-        bassPortalPositions[portalName]  = simd_float3(0, -15, -100)
-        rootNode.addChildNode(portal)
-        curatedNodes.append(portal)
+    // MARK: – Render-Commands konsumieren
+    //
+    // Drei Phasen pro Frame, exakt an den bisherigen Pending-Flag-Konsumpunkten
+    // (Runde 025 / E-05): .top vor jeder Chunk-/Proximity-Logik (Netzwerkwechsel/
+    // Reload/Lighting/CameraReset), .postChunks direkt nach updateChunks
+    // (Edge-Rebuild — braucht die von updateChunks evtl. neu geladenen Nodes,
+    // darf also nicht vorher laufen), .end nach den übrigen Proximity-Passes
+    // (Visibility — wie zuvor bewusst zuletzt). Jede Phase entnimmt nur ihre
+    // fälligen Befehle aus der render-lokalen `schedule`; die übrigen behalten
+    // ihren Platz (R8-0a, kein Wiedereinstellen hinten in die Main-Inbox mehr).
 
-        // ── Banner: "Search the fourth chord!" – am Horizont ────────────
-        // Riesige Schrift, weit entlang -Z, dreht sich zur Kamera (Billboard)
-        let hint      = SCNText(string: "Search the fourth chord!", extrusionDepth: 5.0)
-        hint.font     = NSFont.systemFont(ofSize: 300.0, weight: .bold)
-        hint.flatness = 0.2; hint.chamferRadius = 1.5
-        let hintMat   = SCNMaterial()
-        hintMat.lightingModel     = .constant
-        hintMat.diffuse.contents  = NSColor(calibratedRed: 1.0, green: 0.88, blue: 0.30, alpha: 1)
-        hintMat.emission.contents = NSColor(calibratedRed: 1.0, green: 0.78, blue: 0.10, alpha: 1)
-        hint.materials = [hintMat]
-        let hintContainer = SCNNode()
-        hintContainer.position = SCNVector3(0, 0, -2000)   // am Horizont
-        let bb = SCNBillboardConstraint(); bb.freeAxes = []
-        hintContainer.constraints = [bb]
-        // Text-Node zentrieren (300pt × 17 chars × 0.55 / 2 ≈ 1403)
-        let hintNode = SCNNode(geometry: hint)
-        let (bMin, bMax) = hint.boundingBox
-        let halfW: CGFloat = (bMax.x - bMin.x) > 1.0 ? (bMax.x - bMin.x) / 2.0 : 1403.0
-        hintNode.position = SCNVector3(-halfW, 0, 0)
-        // Sanftes Pulsieren
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.50; pulse.toValue = 1.0; pulse.duration = 2.2
-        pulse.autoreverses = true; pulse.repeatCount = .infinity
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        hintContainer.addAnimation(pulse, forKey: "pulse")
-        hintContainer.addChildNode(hintNode)
-        rootNode.addChildNode(hintContainer)
-        curatedNodes.append(hintContainer)
-
-        // Alle kuratierten Nodes als einen Pseudo-Chunk registrieren
-        // → reloadAllChunks() räumt sie automatisch auf
-        loadedChunks[curatedCoord] = curatedNodes
-
-        // Kamera-Reset: SceneKitView übernimmt auf FlightState
-        requestCameraReset(simd_float3(0, 20, 140))
-    }
-
-    // MARK: – Harmony Codex – Kreis-Aufstellung 🪜
-
-    private func buildHarmonyCodexLayout() {
-        // "The Harmony Codex" (Steven Wilson, 2023) – Infinite Staircase
-        //
-        // 24 Akkorde auf einem flachen Kreis in der XZ-Ebene.
-        // Großer Radius → genug Abstand damit jeder Akkord musikalisch wirkt.
-        //
-        // Geometrie:
-        //   Radius = 1000 · y = 0 für alle Akkorde
-        //   Umfang ≈ 6283 → Abstand benachbarter Akkorde ≈ 262 Einheiten
-        //   Autopilot bei ~70 Einh./s: ~3-4 Sekunden pro Akkord
-        //
-        //   i=0  (E):  angle=  0° x=+1000 z=    0
-        //   i=6  (Cis): angle= 90° x=    0 z=-1000
-        //   i=12 (Bb): angle=180° x=-1000 z=    0
-        //   i=18 (G):  angle=270° x=    0 z=+1000
-
-        let sequence: [String] = [
-            "E","Em","B","Bm","Fis","Fism","Cis","Cism",
-            "Ab","Abm","Eb","Ebm","Bb","Bbm","F","Fm",
-            "C","Cm","G","Gm","D","Dm","A","Am"
-        ]
-        let n       = sequence.count   // 24
-        let radius: Float = 1000.0
-
-        var curatedNodes: [SCNNode] = []
-
-        for (i, chordName) in sequence.enumerated() {
-            guard let chord = allChords.first(where: { $0.name == chordName }) else { continue }
-
-            let angle = Float(i) / Float(n) * 2.0 * .pi
-            let x     =  radius * cos(angle)
-            let z     = -radius * sin(angle)   // SceneKit: -Z vorwärts
-            let pos   = SCNVector3(x, 0, z)
-
-            let key  = "chord_codex_\(chordName)"
-            chordDataMap[key] = chord
-            let node = makeChordNode(chord: chord, position: pos, uniqueName: key)
-            chordNodes[key]   = node
-            chordAnchorPositions[key] = simd3(pos)
-            chordRenderOffsets[key]   = .zero
-            applyChordRenderPosition(key: key)
-            rootNode.addChildNode(node)
-            curatedNodes.append(node)
-
-            // Bass-Portal an Dur-Akkorden (i gerade: E, B, Fis, …) – etwas tiefer gesetzt
-            if i % 2 == 0 {
-                let pc       = ((chord.midiNotes[0] % 12) + 12) % 12
-                let bassNote = 36 + pc
-                var rng      = SeededRNG(seed: UInt64(0xC0DE_C0DE) &+ UInt64(i))
-                let portal   = makeBassPortalNode(bassNote: bassNote, rng: &rng)
-                let pKey     = "portal_codex_\(chordName)"
-                portal.position          = SCNVector3(x, -18, z)
-                portal.name              = pKey
-                portalBassNote[pKey]         = bassNote
-                bassPortalNodes[pKey]        = portal
-                bassPortalPositions[pKey]    = simd_float3(x, -18, z)
-                rootNode.addChildNode(portal)
-                curatedNodes.append(portal)
+    private func drainRenderCommands(phase: RenderCommandPhase, cameraPosition pos: SCNVector3) {
+        for command in schedule.take(phase: phase) {
+            switch (phase, command) {
+            case (.top, .switchNetwork(let network, let isCurated, let filename, let index)):
+                // jsonWebMode: Settings-Netzwerkwechsel wird ignoriert (wie vormals pendingNetwork = nil)
+                if !jsonWebMode {
+                    loadNetwork(network, isCurated: isCurated, filename: filename)
+                    shownNetworkIndex.set(index)        // nil = Ersatz/unbekannt
+                }
+            case (.top, .reload):
+                if jsonWebMode {
+                    reloadJsonWebLayout()      // JSON-Ring neu aufbauen (ohne Kamera-Reset)
+                } else {
+                    reloadAllChunks()
+                }
+            case (.top, .lightingUpdate):
+                applyLightingQuality()
+            case (.top, .cameraReset(let cameraPos)):
+                pendingCameraReset = cameraPos
+            case (.top, .melodyPresetStep(let delta)):
+                applyMelodyPresetStep(delta)
+            case (.postChunks, .edgeRebuild):
+                rebuildEdgeLines()
+            case (.end, .visibilityRebuild):
+                updateChordVisibility(pos)
+            default:
+                // Unerreichbar: take(phase:) liefert nur Befehle dieser Phase.
+                assertionFailure("Befehl \(command) in falscher Phase \(phase)")
             }
         }
-
-        // ── Banner: "∞ The Infinite Staircase" – am Horizont ────────────
-        // Riesige Schrift, weit hinter dem Kreis (Radius 1000), dreht sich zur Kamera
-        let hint      = SCNText(string: "∞  The Infinite Staircase", extrusionDepth: 15.0)
-        hint.font     = NSFont.systemFont(ofSize: 1000.0, weight: .bold)
-        hint.flatness = 0.3; hint.chamferRadius = 5.0
-        let hintMat   = SCNMaterial()
-        hintMat.lightingModel     = .constant
-        hintMat.diffuse.contents  = NSColor(calibratedRed: 0.85, green: 0.95, blue: 1.0, alpha: 1)
-        hintMat.emission.contents = NSColor(calibratedRed: 0.6,  green: 0.85, blue: 1.0, alpha: 1)
-        hint.materials = [hintMat]
-        let hintContainer    = SCNNode()
-        hintContainer.position = SCNVector3(0, 0, -8000)   // am Horizont
-        let bb = SCNBillboardConstraint(); bb.freeAxes = []
-        hintContainer.constraints = [bb]
-        // Text-Node zentrieren (1000pt × 25 chars × 0.55 / 2 ≈ 6875)
-        let hintNode       = SCNNode(geometry: hint)
-        let (bMin, bMax)   = hint.boundingBox
-        let halfW: CGFloat = (bMax.x - bMin.x) > 1.0 ? (bMax.x - bMin.x) / 2.0 : 6875.0
-        hintNode.position  = SCNVector3(-halfW, 0, 0)
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.3; pulse.toValue = 0.85; pulse.duration = 3.0
-        pulse.autoreverses = true; pulse.repeatCount = .infinity
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        hintContainer.addAnimation(pulse, forKey: "pulse")
-        hintContainer.addChildNode(hintNode)
-        rootNode.addChildNode(hintContainer)
-        curatedNodes.append(hintContainer)
-
-        // Pseudo-Chunk registrieren → reloadAllChunks() räumt auf
-        loadedChunks[curatedCoord] = curatedNodes
-
-        // Kamera-Reset: SceneKitView übernimmt auf FlightState
-        requestCameraReset(simd_float3(1150, 0, 120))
     }
 
-    // MARK: – JSON-Web-Layout 🌐
+    // MARK: – Proximity + Chunk-Update
 
-    /// Platziert alle Nodes der HarmonyMap anhand semantischer 3D-Anker (Phase 4.1a).
-    ///
-    /// Geometrie:
-    ///   – node.layout3D gewinnt immer; ohne layout3D deterministischer semantischer
-    ///     Fallback aus root/function/type (SemanticHarmonyLayout, HarmonyShared, SceneKit-frei)
-    ///   – Fallback-Radius nah am früheren Ring-Radius (baseRadius 150), damit bestehende
-    ///     Trigger-Radien weiterhin grob passen
-    ///   – Kamera-Start: Bounding-Box über alle Anker (cameraPosition(forAnchors:)),
-    ///     kein fester Punkt mehr
-    ///
-    /// Alle Nodes werden als Pseudo-Chunk unter jsonWebCoord registriert,
-    /// damit reloadAllChunks() sie automatisch aufräumt.
-    ///
-    /// - Parameter resetCamera: Kamera-Reset via pendingCameraReset setzen (default: true).
-    ///   Beim Reload (reloadJsonWebLayout) wird resetCamera = false übergeben,
-    ///   damit die Spielerposition erhalten bleibt.
-    private func buildJsonWebLayout(map: HarmonyMap, resetCamera: Bool = true) {
-        // Nur im aktiven Layer erreichbare/markierte Nodes werden gebaut (Phase 3.9.3b) —
-        // z. B. bleiben rein modal angebundene Nodes im "functional"-Preview unsichtbar.
-        let activeIDs = map.activeNodeIDs(in: jsonWebLayer)
-        let nodes     = map.nodes.filter { activeIDs.contains($0.id) }
-        let n         = nodes.count
-        guard n > 0 else { return }
+    func updateProximity(cameraPosition pos: SCNVector3, deltaTime dt: Float = 0) {
+        // ── Render-Commands VOR jeder Proximity-Prüfung konsumieren ──────
+        // Commands kommen thread-sicher über RenderCommandQueue (Main-Thread-
+        // Combine-Sinks oder Render-Thread-interne Kaskaden wie
+        // reloadAllChunks() → .visibilityRebuild), hier FIFO und vollständig
+        // angewendet (Runde 025 / E-05). Phasenaufteilung entspricht exakt der
+        // vormaligen Pending-Flag-Reihenfolge, siehe drainRenderCommands(phase:).
+        drainRenderCommands(phase: .top, cameraPosition: pos)
+        // kein return oben: updateChunks läuft noch im selben Frame → sofort sichtbar
+        if !curatedMode && !jsonWebMode { updateChunks(cameraPosition: pos) }
+        drainRenderCommands(phase: .postChunks, cameraPosition: pos)
 
-        var jsonNodes: [SCNNode] = []
-        var anchors:   [simd_float3] = []
-        var explicitCount = 0
-        var fallbackCount = 0
-
-        for harmNode in nodes {
-            // Phase 4.1a: node.layout3D gewinnt immer, sonst deterministischer
-            // semantischer Fallback aus root/function/type — SceneKit-frei,
-            // siehe SemanticHarmonyLayout (HarmonyShared). Kein Ring-Index mehr.
-            let anchor = SemanticHarmonyLayout.position(for: harmNode)
-            if SemanticHarmonyLayout.usesExplicitLayout(harmNode) {
-                explicitCount += 1
+        // ── Spawn-Sicherheit: Trigger erst nach kleiner echter Bewegung scharf ──
+        // Verhindert Sofort-Trigger, wenn der Reset-Punkt zufällig in einem
+        // Trigger-Radius landet (siehe requestCameraReset).
+        if !triggersArmed {
+            let camSimd = simd_float3(Float(pos.x), Float(pos.y), Float(pos.z))
+            if let ref = armReferencePos {
+                if simd_distance(camSimd, ref) > triggerArmDistance { triggersArmed = true }
             } else {
-                fallbackCount += 1
+                armReferencePos = camSimd
             }
-            anchors.append(anchor)
-
-            let key   = "chord_json_\(harmNode.id)"
-            let chord = ChordData(name: harmNode.id, midiNotes: harmNode.midiNotes)
-            chordDataMap[key] = chord
-
-            // makeChordNode bekommt die Anker-Position nur als Startwert — der
-            // einzige Render-Schreibpfad bleibt applyChordRenderPosition (Anchor + Offset).
-            let node = makeChordNode(chord: chord, position: SCNVector3(anchor), uniqueName: key)
-            chordNodes[key] = node
-            chordAnchorPositions[key] = anchor
-            chordRenderOffsets[key]   = .zero
-            applyChordRenderPosition(key: key)
-            rootNode.addChildNode(node)
-            jsonNodes.append(node)
         }
 
-        // Pseudo-Chunk registrieren → reloadAllChunks() räumt automatisch auf
-        loadedChunks[jsonWebCoord] = jsonNodes
+        // Harmonischer Magnet-Einfluss bereit für FlightController (Phase 4.2a).
+        // SceneKitView liest magnetInfluence nach diesem Aufruf und übergibt es als
+        // update(...)-Parameter (Runde 024 / E-04) — Render-Thread-sicher, ein Frame Latenz.
 
-        if resetCamera {
-            requestCameraReset(cameraPosition(forAnchors: anchors))
+        updateChordProximity(pos)
+        updateHarmonicImpulses(deltaTime: dt)
+        updateCandidateGlow(deltaTime: dt)
+        updatePortalProximity(pos)
+        updateCloudProximity(pos)
+        updateAutopilotTarget(cameraPos: pos)
+        // Duplikat-Unterdrückung: nur bei Chunk-Load/Unload (nie periodisch)
+        drainRenderCommands(phase: .end, cameraPosition: pos)
+        publishedNearestChordNotes.set(nearestChordNotesNow)
+
+        // ── Radar-Snapshot (kontinuierlich, ~10 Hz) ──────────────────────
+        // Throttle: jeder 6. Frame → unabhängig von Akkord-Events.
+        // localChordNodes + simdWorldPosition sind auf dem Render-Thread sicher lesbar.
+        radarFrameCounter += 1
+        if radarFrameCounter % 6 == 0, let snap = onRadarSnapshot {
+            let nodes  = localChordNodes
+            let camPos = cameraNode.simdWorldPosition
+            let magnet = magnetTargetPosition
+            snap(nodes, camPos, magnet)
         }
-
-        if AppSettings.shared.render.showNetworkEdges { enqueueRenderCommand(.edgeRebuild) }
-        let skipped = map.nodes.count - n
-        print("[JsonWebLayout] ✅ \(n) Nodes im Layer '\(jsonWebLayer)' platziert"
-            + " (\(explicitCount) mit layout3D, \(fallbackCount) semantischer Fallback"
-            + (skipped > 0 ? ", \(skipped) Node(s) außerhalb des Layers übersprungen" : "") + ")")
     }
 
-    /// Einfache Bounding-Box-Kamera für das JSON-Web-Layout (Phase 4.1a).
-    /// Keine echte Blickfeld-/Look-at-Berechnung — die Kamera behält nach dem
-    /// Reset stets die Identitäts-Orientierung (Blick entlang -Z, siehe
-    /// SceneKitView.consumePendingCameraReset). Zentriert daher horizontal +
-    /// vertikal über die Anker-Bounding-Box und weicht in Z proportional zur
-    /// Spannweite zurück, damit auch größere/kleinere Layouts grob im Blick sind.
-    private func cameraPosition(forAnchors anchors: [simd_float3]) -> simd_float3 {
-        guard var minV = anchors.first else { return simd_float3(0, 30, 240) }
-        var maxV = minV
-        for a in anchors {
-            minV = simd_min(minV, a)
-            maxV = simd_max(maxV, a)
-        }
-        let center = (minV + maxV) * 0.5
-        let span   = max(maxV.x - minV.x, maxV.z - minV.z, 40)   // Mindestspanne bei wenigen Nodes
-        let margin = span * 0.75 + 60
-        return simd_float3(center.x, center.y + 30, maxV.z + margin)
-    }
+    private func updateChordProximity(_ pos: SCNVector3) {
+        let trigR     = Float(chordTrigger)
+        let entryR    = trigR * 0.65
+        let approachR = trigR * 3.0
+        let camSimd   = simd_float3(Float(pos.x), Float(pos.y), Float(pos.z))
 
-    /// Räumt bestehende JSON-Web-Nodes auf und baut das Layout neu.
-    /// Kamera-Reset wird unterdrückt – Spielerposition bleibt erhalten.
-    private func reloadJsonWebLayout() {
-        guard let map = jsonWebMap else { return }
-        reloadAllChunks()
-        buildJsonWebLayout(map: map, resetCamera: false)
-    }
+        // Kandidaten: ALLE geladenen Chord-Knoten (nicht nur sichtbare!) — die
+        // Runtime filtert intern für die Proximity-Auswertung nach `visible`,
+        // braucht aber auch unsichtbare Knoten für die Trigger-Deaktivierung
+        // (ein Knoten kann im selben Frame unsichtbar werden UND den
+        // Trigger-Radius verlassen; chordDataMap kannte solche Knoten schon
+        // vorher unabhängig von der Sichtbarkeit). Position aus dem Anker
+        // (Phase 3.9.3a).
+        // Sortiert nach `key` (Runde 038 / V-00b, Fable-5-Review Finding A8):
+        // `chordNodes` ist ein Dictionary, dessen Iterationsreihenfolge pro
+        // Prozessstart neu geseedet wird. `ProximityTracker.evaluate` löst
+        // Distanzgleichstände über strikten Vergleich (erster Treffer in
+        // Array-Reihenfolge gewinnt) auf — ohne stabile Vorsortierung wäre
+        // das Ergebnis bei exaktem Gleichstand prozesszufällig statt
+        // deterministisch reproduzierbar.
+        let candidates: [ChordInteractionCandidate] = chordNodes.compactMap { key, node in
+            guard let anchor = chordAnchorPositions[key], let chord = chordDataMap[key] else { return nil }
+            return ChordInteractionCandidate(key: key, position: anchor, chord: chord, visible: node.opacity > 0.5)
+        }.sorted { $0.key < $1.key }
 
-    // MARK: – Autopilot-Ziel
-
-    /// Autopilot-Navigation: rein distanzbasiert, unabhängig vom MIDI-System.
-    ///
-    /// Prinzip: Das Schiff fliegt das aktuelle Ziel-Zentrum konsequent an.
-    /// Sobald es nah genug am Zentrum ist (passThru-Radius), wird sofort das
-    /// nächste Ziel über Netzwerk-Kanten bestimmt – einmalig, ohne Schwanken.
-    /// "Kein aktiver Akkord" spielt für die Navigation keine Rolle mehr.
-    func updateAutopilotTarget(cameraPos: SCNVector3) {
-        guard AppSettings.shared.flight.autopilotEnabled else {
-            autopilotEngine.reset()
-            return
-        }
-
-        let camF = simd_float3(Float(cameraPos.x), Float(cameraPos.y), Float(cameraPos.z))
-        let passThru = Float(AppSettings.shared.render.chordRadius) * 2.0
-
-        // Noch weit vom Ziel → keine Arbeit nötig
-        if let target = autopilotEngine.targetPosition,
-           simd_distance(camF, target) >= passThru { return }
-
-        autopilotEngine.update(
-            cameraPos:      camF,
-            passThruRadius: passThru,
-            maxReach:       Float(AppSettings.shared.harmony.chordTrigger) * 15.0,
-            edges:          allEdges,
-            positions:      buildChordPositionMap()
+        let input = ChordInteractionInput(
+            candidates:     candidates,
+            cameraPosition: camSimd,
+            config: ChordInteractionConfig(
+                entryRadius:         entryR,
+                exitRadius:          trigR,
+                approachRadius:      approachR,
+                triggersArmed:       triggersArmed,
+                voiceLeadingEnabled: settings.harmony.voiceLeadingEnabled,
+                chordOctaveShift:    settings.midi.chordOctaveShift
+            )
         )
+
+        applyInteractionActions(interactionRuntime.updateChord(input))
     }
 
-    /// Sichtbare Akkord-Instanz je Name → simd_float3 (für AutopilotEngine)
-    /// Position aus chordAnchorPositions (Phase 3.9.3a) — Sichtbarkeit weiterhin über node.opacity.
-    private func buildChordPositionMap() -> [String: simd_float3] {
-        let entries: [ChordPositionEntry] = chordNodes.compactMap { key, node in
-            guard let name   = chordDataMap[key]?.name,
-                  let anchor = chordAnchorPositions[key] else { return nil }
-            return ChordPositionEntry(key: key, name: name, position: anchor, visible: node.opacity > 0.5)
+    /// Wendet die von `InteractionRuntime.update{Chord,Portal,Cloud}(...)`
+    /// gelieferten Actions in exakt der gelieferten Reihenfolge an — die
+    /// relative Reihenfolge zwischen RenderEffects und OutputEvents
+    /// entspricht dem bisherigen `update*Proximity`-Ablauf (Runde 026 /
+    /// E-06a Chord, Runde 027 / E-06b Portal+Cloud).
+    private func applyInteractionActions(_ actions: [InteractionAction]) {
+        for action in actions {
+            switch action {
+            case .renderEffect(let effect):
+                switch effect {
+                case .resetApproachGlow(let key):
+                    resetChordApproachGlow(key)
+                case .setApproachGlow(let key, let proximity):
+                    setChordApproachGlow(name: key, proximity: proximity)
+                case .setHighlighted(let key, let active):
+                    setChordHighlighted(name: key, active: active)
+                case .triggerHarmonicImpulse(let key):
+                    triggerHarmonicImpulse(from: key)
+                case .updateChordData(let key, let chord):
+                    // Voice-geführte (noch nicht oktavverschobene) Noten zurückschreiben:
+                    // activeChordNotes/nearestChordNotes lesen chordDataMap direkt und
+                    // müssen die aktuell klingende Voicing widerspiegeln.
+                    chordDataMap[key] = chord
+                case .resetPortalApproachGlow(let key):
+                    resetPortalApproachGlow(key)
+                case .setPortalApproachGlow(let key, let proximity):
+                    setPortalApproachGlow(name: key, proximity: proximity)
+                case .setPortalHighlighted(let key, let active):
+                    setPortalHighlighted(name: key, active: active)
+                case .resetCloudApproachGlow(let key):
+                    resetCloudApproachGlow(key)
+                case .setCloudApproachGlow(let key, let proximity):
+                    setCloudApproachGlow(name: key, proximity: proximity)
+                case .setCloudHighlighted(let key, let active):
+                    setCloudHighlighted(name: key, active: active)
+                }
+            case .outputEvent(let event):
+                switch event {
+                case .nearestChord(let name, let proximity):
+                    onNearestChord?(name, proximity)
+                case .chordActivated(let chord):
+                    onChordActivated?(chord)
+                case .chordDeactivated(let chord):
+                    onChordDeactivated?(chord)
+                case .nearestPortal(let bassNote, let proximity):
+                    onNearestPortal?(bassNote.map { noteNameStr($0) } ?? "", proximity)
+                case .bassNoteOn(let note):
+                    onBassNoteOn?(note)
+                case .bassNoteOff(let note):
+                    onBassNoteOff?(note)
+                case .nearestCloud(let name, let proximity):
+                    onNearestCloud?(name, proximity)
+                case .melodyNoteWithVelocity(let note, let velocity):
+                    onMelodyNoteWithVelocity?(note, velocity)
+                case .melodyNoteOff(let note):
+                    onMelodyNoteOff?(note)
+                }
+            }
         }
-        return resolveChordPositionMap(entries: entries)
     }
+
+}
+
+// MARK: – Weltprojektion: Netzlinien, Chunk-Laden/-Entladen, Harmonik-Filter,
+// Waisen-Aktivierung, Kandidaten-Glow
+//
+// In dieser Datei, weil sie die `private(set)`-Weltzustände schreibt
+// (`chordNodes`, `chordDataMap`, `bassPortalNodes`, `cloudNodes`, …).
+
+extension HarmonyScene {
 
     // MARK: – Netzwerk-Verbindungslinien
 
@@ -917,7 +969,7 @@ final class HarmonyScene: SCNScene {
     private func rebuildEdgeLines() {
         edgesNode?.removeFromParentNode()
         edgesNode = nil
-        guard AppSettings.shared.render.showNetworkEdges else { return }
+        guard settings.render.showNetworkEdges else { return }
 
         var byChordName: [String: [SCNNode]] = [:]
         for (key, node) in chordNodes {
@@ -1022,102 +1074,6 @@ final class HarmonyScene: SCNScene {
         // updateChunks wird beim nächsten Frame automatisch aufgerufen
     }
 
-    required init?(coder: NSCoder) { fatalError() }
-
-    // MARK: – Szene-Grundaufbau
-
-    private func setupBackground() {
-        background.contents = NSColor(calibratedRed: 0.012, green: 0.012, blue: 0.055, alpha: 1.0)
-    }
-
-    private func setupLighting() {
-        // ── Ambient (schwach, nur Grundhelligkeit) ────────────────────
-        let ambient = SCNLight(); ambient.type = .ambient
-        ambient.color = NSColor(white: 0.04, alpha: 1.0)
-        let an = SCNNode(); an.light = ambient; rootNode.addChildNode(an)
-
-        // ── Omni: weiches Fill-Licht ohne Schatten ────────────────────
-        let omni = SCNLight(); omni.type = .omni
-        omni.color = NSColor(white: 0.28, alpha: 1.0)
-        omni.attenuationStartDistance = 80
-        omni.attenuationEndDistance   = 3000
-        let on = SCNNode(); on.light = omni; rootNode.addChildNode(on)
-
-        // ── Directional: Hauptlicht mit weichen Schatten ──────────────
-        let dir = SCNLight(); dir.type = .directional
-        dir.color                = NSColor(calibratedRed: 0.95, green: 0.90, blue: 1.00, alpha: 1.0)
-        dir.intensity            = 900
-        dir.castsShadow          = AppSettings.shared.render.highQualityRendering
-        dir.shadowMode           = .deferred
-        dir.shadowSampleCount    = 4            // 4 = weich, performant
-        dir.shadowRadius         = 12
-        dir.shadowColor          = NSColor.black.withAlphaComponent(0.50)
-        dir.shadowMapSize        = CGSize(width: 2048, height: 2048)
-        let dn = SCNNode(); dn.light = dir
-        dn.eulerAngles = SCNVector3(-Float.pi * 0.38, Float.pi * 0.18, 0) // schräg von oben-rechts
-        rootNode.addChildNode(dn)
-        directionalLightNode = dn           // Referenz für späteren Toggle
-
-        // ── Licht-Flash (Akkord-Trigger) ──────────────────────────────
-        let flash = SCNLight(); flash.type = .omni; flash.intensity = 0
-        flash.color = NSColor(calibratedRed: 0.85, green: 0.75, blue: 1.0, alpha: 1.0)
-        flash.attenuationStartDistance = 30; flash.attenuationEndDistance = 500
-        chordFlashNode.light = flash; rootNode.addChildNode(chordFlashNode)
-    }
-
-    /// Schaltet Schatten am Direktionallicht je nach highQualityRendering-Flag.
-    /// Wird beim Start und beim Toggle aufgerufen (ohne Chunk-Rebuild).
-    private func applyLightingQuality() {
-        let hq = AppSettings.shared.render.highQualityRendering
-        directionalLightNode?.light?.castsShadow = hq
-    }
-
-    // MARK: – Starfield (statisch, 350 Sterne auf großer Kugel)
-
-    private func setupStarfield() {
-        var rng = SeededRNG(seed: 0xC0FFEE_AFFE_1234)
-        let starR: Float = 2600
-        for _ in 0..<350 {
-            // Gleichmäßige Kugelverteilung (Marsaglia-Methode)
-            var u: Float = 0; var v: Float = 0; var s: Float = 2
-            while s >= 1 { u = rng.f(in: -1...1); v = rng.f(in: -1...1); s = u*u + v*v }
-            let sq = sqrt(1 - s)
-            let x  = 2 * u * sq * starR
-            let y  = 2 * v * sq * starR
-            let z  = (1 - 2 * s) * starR
-
-            let size  = CGFloat(rng.f(in: 0.7...3.2))
-            let bright = 0.45 + Double(rng.f()) * 0.55
-            // Leichte Farbtönung für Abwechslung
-            let tint   = rng.i(5)
-            let color: NSColor
-            switch tint {
-            case 0:  color = NSColor(calibratedRed: bright,       green: bright*0.85, blue: bright,       alpha: 1)  // leicht blau
-            case 1:  color = NSColor(calibratedRed: bright,       green: bright,      blue: bright*0.82,  alpha: 1)  // leicht warm
-            default: color = NSColor(white: bright, alpha: 1)
-            }
-
-            let sphere = SCNSphere(radius: size); sphere.segmentCount = 4
-            let mat = SCNMaterial()
-            mat.diffuse.contents  = color
-            mat.emission.contents = color
-            mat.lightingModel     = .constant
-            sphere.materials      = [mat]
-
-            let node = SCNNode(geometry: sphere)
-            node.position = SCNVector3(x, y, z)
-            rootNode.addChildNode(node)
-        }
-    }
-
-    private func setupCamera() {
-        let cam = SCNCamera()
-        cam.zNear = 1.0; cam.zFar = 4000; cam.fieldOfView = 80
-        cameraNode.camera   = cam
-        cameraNode.position = SCNVector3(0, 0, 0)
-        rootNode.addChildNode(cameraNode)
-    }
-
     // MARK: – Chunk laden / entladen
 
     func updateChunks(cameraPosition pos: SCNVector3) {
@@ -1155,11 +1111,11 @@ final class HarmonyScene: SCNScene {
             didLoad = true
             nodesThisFrame += max(1, loadedChunks[coord]?.count ?? 1)
         }
-        if didLoad && AppSettings.shared.render.showNetworkEdges { enqueueRenderCommand(.edgeRebuild) }
+        if didLoad && settings.render.showNetworkEdges { enqueueRenderCommand(.edgeRebuild) }
     }
 
     private func loadChunk(_ coord: ChunkCoord) {
-        let s = AppSettings.shared
+        let s = settings
 
         // ── Peek-RNG: Vorschau auf den Akkord-Dichte-Check ───────────────────
         // Separater RNG mit gleichem Seed wie computeChunkData — kein echter Daten-RNG.
@@ -1361,7 +1317,7 @@ final class HarmonyScene: SCNScene {
     }
 
     // Chromatischer Grundton aus Akkordname (C=0 … B=11)
-    private func chordChroma(_ name: String) -> Int {
+    func chordChroma(_ name: String) -> Int {
         let table: [(String, Int)] = [
             ("F#",6),("Db",1),("Ab",8),("Eb",3),("Bb",10),
             ("C",0),("D",2),("E",4),("F",5),("G",7),("A",9),("B",11)
@@ -1371,208 +1327,10 @@ final class HarmonyScene: SCNScene {
     }
 
     // Suffix (Akkordtyp) aus Akkordname: "maj7", "m7", "7", "m7b5"
-    private func chordSuffix(_ name: String) -> String {
+    func chordSuffix(_ name: String) -> String {
         let prefixes = ["F#","Db","Ab","Eb","Bb","C","D","E","F","G","A","B"]
         for pfx in prefixes { if name.hasPrefix(pfx) { return String(name.dropFirst(pfx.count)) } }
         return ""
-    }
-
-    // MARK: – Render-Commands konsumieren
-    //
-    // Drei Phasen pro Frame, exakt an den bisherigen Pending-Flag-Konsumpunkten
-    // (Runde 025 / E-05): .top vor jeder Chunk-/Proximity-Logik (Netzwerkwechsel/
-    // Reload/Lighting/CameraReset), .postChunks direkt nach updateChunks
-    // (Edge-Rebuild — braucht die von updateChunks evtl. neu geladenen Nodes,
-    // darf also nicht vorher laufen), .end nach den übrigen Proximity-Passes
-    // (Visibility — wie zuvor bewusst zuletzt). Commands, die in einer noch
-    // nicht zuständigen Phase drainen (in der Praxis nur bei race-artigem
-    // Timing zwischen Main-Thread-Enqueue und Render-Thread-Drain möglich),
-    // werden zurück in die Queue gestellt statt verworfen oder verfrüht
-    // angewendet.
-
-    private enum RenderCommandPhase { case top, postChunks, end }
-
-    private func drainRenderCommands(phase: RenderCommandPhase, cameraPosition pos: SCNVector3) {
-        let batch = commandQueue.drain()
-        guard !batch.isEmpty else { return }
-        var deferred: [RenderCommand] = []
-        for command in batch {
-            switch (phase, command) {
-            case (.top, .switchNetwork(let network, let isCurated, let filename)):
-                // jsonWebMode: Settings-Netzwerkwechsel wird ignoriert (wie vormals pendingNetwork = nil)
-                if !jsonWebMode { loadNetwork(network, isCurated: isCurated, filename: filename) }
-            case (.top, .reload):
-                if jsonWebMode {
-                    reloadJsonWebLayout()      // JSON-Ring neu aufbauen (ohne Kamera-Reset)
-                } else {
-                    reloadAllChunks()
-                }
-            case (.top, .lightingUpdate):
-                applyLightingQuality()
-            case (.top, .cameraReset(let cameraPos)):
-                pendingCameraReset = cameraPos
-            case (.postChunks, .edgeRebuild):
-                rebuildEdgeLines()
-            case (.end, .visibilityRebuild):
-                updateChordVisibility(pos)
-            default:
-                deferred.append(command)
-            }
-        }
-        for command in deferred { commandQueue.enqueue(command) }
-    }
-
-    // MARK: – Proximity + Chunk-Update
-
-    func updateProximity(cameraPosition pos: SCNVector3, deltaTime dt: Float = 0) {
-        // ── Render-Commands VOR jeder Proximity-Prüfung konsumieren ──────
-        // Commands kommen thread-sicher über RenderCommandQueue (Main-Thread-
-        // Combine-Sinks oder Render-Thread-interne Kaskaden wie
-        // reloadAllChunks() → .visibilityRebuild), hier FIFO und vollständig
-        // angewendet (Runde 025 / E-05). Phasenaufteilung entspricht exakt der
-        // vormaligen Pending-Flag-Reihenfolge, siehe drainRenderCommands(phase:).
-        drainRenderCommands(phase: .top, cameraPosition: pos)
-        // kein return oben: updateChunks läuft noch im selben Frame → sofort sichtbar
-        if !curatedMode && !jsonWebMode { updateChunks(cameraPosition: pos) }
-        drainRenderCommands(phase: .postChunks, cameraPosition: pos)
-
-        // ── Spawn-Sicherheit: Trigger erst nach kleiner echter Bewegung scharf ──
-        // Verhindert Sofort-Trigger, wenn der Reset-Punkt zufällig in einem
-        // Trigger-Radius landet (siehe requestCameraReset).
-        if !triggersArmed {
-            let camSimd = simd_float3(Float(pos.x), Float(pos.y), Float(pos.z))
-            if let ref = armReferencePos {
-                if simd_distance(camSimd, ref) > triggerArmDistance { triggersArmed = true }
-            } else {
-                armReferencePos = camSimd
-            }
-        }
-
-        // Harmonischer Magnet-Einfluss bereit für FlightController (Phase 4.2a).
-        // SceneKitView liest magnetInfluence nach diesem Aufruf und übergibt es als
-        // update(...)-Parameter (Runde 024 / E-04) — Render-Thread-sicher, ein Frame Latenz.
-
-        updateChordProximity(pos)
-        updateHarmonicImpulses(deltaTime: dt)
-        updateCandidateGlow(deltaTime: dt)
-        updatePortalProximity(pos)
-        updateCloudProximity(pos)
-        updateAutopilotTarget(cameraPos: pos)
-        // Duplikat-Unterdrückung: nur bei Chunk-Load/Unload (nie periodisch)
-        drainRenderCommands(phase: .end, cameraPosition: pos)
-
-        // ── Radar-Snapshot (kontinuierlich, ~10 Hz) ──────────────────────
-        // Throttle: jeder 6. Frame → unabhängig von Akkord-Events.
-        // localChordNodes + simdWorldPosition sind auf dem Render-Thread sicher lesbar.
-        radarFrameCounter += 1
-        if radarFrameCounter % 6 == 0, let snap = onRadarSnapshot {
-            let nodes  = localChordNodes
-            let camPos = cameraNode.simdWorldPosition
-            let magnet = magnetTargetPosition
-            snap(nodes, camPos, magnet)
-        }
-    }
-
-    private func updateChordProximity(_ pos: SCNVector3) {
-        let trigR     = Float(chordTrigger)
-        let entryR    = trigR * 0.65
-        let approachR = trigR * 3.0
-        let camSimd   = simd_float3(Float(pos.x), Float(pos.y), Float(pos.z))
-
-        // Kandidaten: ALLE geladenen Chord-Knoten (nicht nur sichtbare!) — die
-        // Runtime filtert intern für die Proximity-Auswertung nach `visible`,
-        // braucht aber auch unsichtbare Knoten für die Trigger-Deaktivierung
-        // (ein Knoten kann im selben Frame unsichtbar werden UND den
-        // Trigger-Radius verlassen; chordDataMap kannte solche Knoten schon
-        // vorher unabhängig von der Sichtbarkeit). Position aus dem Anker
-        // (Phase 3.9.3a).
-        // Sortiert nach `key` (Runde 038 / V-00b, Fable-5-Review Finding A8):
-        // `chordNodes` ist ein Dictionary, dessen Iterationsreihenfolge pro
-        // Prozessstart neu geseedet wird. `ProximityTracker.evaluate` löst
-        // Distanzgleichstände über strikten Vergleich (erster Treffer in
-        // Array-Reihenfolge gewinnt) auf — ohne stabile Vorsortierung wäre
-        // das Ergebnis bei exaktem Gleichstand prozesszufällig statt
-        // deterministisch reproduzierbar.
-        let candidates: [ChordInteractionCandidate] = chordNodes.compactMap { key, node in
-            guard let anchor = chordAnchorPositions[key], let chord = chordDataMap[key] else { return nil }
-            return ChordInteractionCandidate(key: key, position: anchor, chord: chord, visible: node.opacity > 0.5)
-        }.sorted { $0.key < $1.key }
-
-        let input = ChordInteractionInput(
-            candidates:     candidates,
-            cameraPosition: camSimd,
-            config: ChordInteractionConfig(
-                entryRadius:         entryR,
-                exitRadius:          trigR,
-                approachRadius:      approachR,
-                triggersArmed:       triggersArmed,
-                voiceLeadingEnabled: AppSettings.shared.harmony.voiceLeadingEnabled,
-                chordOctaveShift:    AppSettings.shared.midi.chordOctaveShift
-            )
-        )
-
-        applyInteractionActions(interactionRuntime.updateChord(input))
-    }
-
-    /// Wendet die von `InteractionRuntime.update{Chord,Portal,Cloud}(...)`
-    /// gelieferten Actions in exakt der gelieferten Reihenfolge an — die
-    /// relative Reihenfolge zwischen RenderEffects und OutputEvents
-    /// entspricht dem bisherigen `update*Proximity`-Ablauf (Runde 026 /
-    /// E-06a Chord, Runde 027 / E-06b Portal+Cloud).
-    private func applyInteractionActions(_ actions: [InteractionAction]) {
-        for action in actions {
-            switch action {
-            case .renderEffect(let effect):
-                switch effect {
-                case .resetApproachGlow(let key):
-                    resetChordApproachGlow(key)
-                case .setApproachGlow(let key, let proximity):
-                    setChordApproachGlow(name: key, proximity: proximity)
-                case .setHighlighted(let key, let active):
-                    setChordHighlighted(name: key, active: active)
-                case .triggerHarmonicImpulse(let key):
-                    triggerHarmonicImpulse(from: key)
-                case .updateChordData(let key, let chord):
-                    // Voice-geführte (noch nicht oktavverschobene) Noten zurückschreiben:
-                    // activeChordNotes/nearestChordNotes lesen chordDataMap direkt und
-                    // müssen die aktuell klingende Voicing widerspiegeln.
-                    chordDataMap[key] = chord
-                case .resetPortalApproachGlow(let key):
-                    resetPortalApproachGlow(key)
-                case .setPortalApproachGlow(let key, let proximity):
-                    setPortalApproachGlow(name: key, proximity: proximity)
-                case .setPortalHighlighted(let key, let active):
-                    setPortalHighlighted(name: key, active: active)
-                case .resetCloudApproachGlow(let key):
-                    resetCloudApproachGlow(key)
-                case .setCloudApproachGlow(let key, let proximity):
-                    setCloudApproachGlow(name: key, proximity: proximity)
-                case .setCloudHighlighted(let key, let active):
-                    setCloudHighlighted(name: key, active: active)
-                }
-            case .outputEvent(let event):
-                switch event {
-                case .nearestChord(let name, let proximity):
-                    onNearestChord?(name, proximity)
-                case .chordActivated(let chord):
-                    onChordActivated?(chord)
-                case .chordDeactivated(let chord):
-                    onChordDeactivated?(chord)
-                case .nearestPortal(let bassNote, let proximity):
-                    onNearestPortal?(bassNote.map { noteNameStr($0) } ?? "", proximity)
-                case .bassNoteOn(let note):
-                    onBassNoteOn?(note)
-                case .bassNoteOff(let note):
-                    onBassNoteOff?(note)
-                case .nearestCloud(let name, let proximity):
-                    onNearestCloud?(name, proximity)
-                case .melodyNoteWithVelocity(let note, let velocity):
-                    onMelodyNoteWithVelocity?(note, velocity)
-                case .melodyNoteOff(let note):
-                    onMelodyNoteOff?(note)
-                }
-            }
-        }
     }
 
     // MARK: – Chord-Sichtbarkeit: Waise aktivieren
@@ -1631,8 +1389,8 @@ final class HarmonyScene: SCNScene {
                 exitRadius:     trigR,
                 approachRadius: approachR,
                 triggersArmed:  triggersArmed,
-                bassHoldMode:    AppSettings.shared.midi.bassHoldMode,
-                bassOctaveShift: AppSettings.shared.midi.bassOctaveShift
+                bassHoldMode:    settings.midi.bassHoldMode,
+                bassOctaveShift: settings.midi.bassOctaveShift
             )
         )
 
@@ -1656,7 +1414,7 @@ final class HarmonyScene: SCNScene {
             CloudInteractionCandidate(key: key, position: node.simdWorldPosition)
         }.sorted { $0.key < $1.key }
 
-        let s = AppSettings.shared
+        let s = settings
         let input = CloudInteractionInput(
             candidates:     candidates,
             cameraPosition: camSimd,
@@ -1686,8 +1444,6 @@ final class HarmonyScene: SCNScene {
     // ob morphingIntensity 0 ist (Kandidaten-Glow ist keine Positionsverschiebung,
     // siehe applyCandidateGlow: bewusst NICHT an morphingIntensity gekoppelt, damit die
     // harmonische Entscheidung auch mit deaktiviertem Morphing lesbar bleibt).
-    private struct CandidateGlow { var amplitude: Float }  // 0...1, zerfällt linear auf 0
-    private var chordCandidateGlow: [String: CandidateGlow] = [:]
 
     /// Setzt/ersetzt die Kandidaten-Glow-Zustände für eine neue HarmonicDecision.
     /// Kandidaten, die in der neuen Entscheidung nicht mehr vorkommen, werden sofort
@@ -1740,988 +1496,152 @@ final class HarmonyScene: SCNScene {
         }
     }
 
-    // MARK: – Highlights
+}
 
-    private func setChordHighlighted(name: String, active: Bool) {
-        guard let node = chordNodes[name] else { return }
-        SCNTransaction.begin(); SCNTransaction.animationDuration = 0.3
-        let s: CGFloat = active ? 1.35 : 1.0; node.scale = SCNVector3(s, s, s)
-        if let sn  = node.childNode(withName: "sphere", recursively: false),
-           let mat = sn.geometry?.firstMaterial,
-           let col = mat.diffuse.contents as? NSColor {
-            mat.emission.contents = col.withAlphaComponent(active ? 0.95 : 0.22)
-        }
-        SCNTransaction.commit()
+// MARK: – Weltprojektion: Aufstellungen (Status Quo, Harmony Codex, JSON-Web), Autopilot-Ziel
+//
+// In dieser Datei, weil die Aufstellungen die `private(set)`-Weltzustände
+// direkt schreiben. Folgeschritt R8-1b: Aufstellungen als reine Funktionen
+// (Positionen rein, Szene übernimmt), dann eigene Datei.
 
-        // ── Licht-Flash beim Aktivieren ───────────────────────────────
-        if active {
-            chordFlashNode.position = node.position
-            chordFlashNode.light?.intensity = 0
-            let flash = CABasicAnimation(keyPath: "light.intensity")
-            flash.fromValue  = 700          // Startwert des Blitzes
-            flash.toValue    = 0            // auf 0 ausblenden
-            flash.duration   = 0.55
-            flash.fillMode   = .forwards
-            flash.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            flash.isRemovedOnCompletion = true
-            chordFlashNode.addAnimation(flash, forKey: "chordFlash")
-        }
-    }
+extension HarmonyScene {
 
-    private func setPortalHighlighted(name: String, active: Bool) {
-        guard let node = bassPortalNodes[name] else { return }
-        SCNTransaction.begin(); SCNTransaction.animationDuration = 0.2
-        let s: CGFloat = active ? 1.3 : 1.0; node.scale = SCNVector3(s, s, s)
-        if let ring = node.childNode(withName: "ring", recursively: false),
-           let mat  = ring.geometry?.firstMaterial {
-            mat.emission.contents = NSColor(calibratedRed: 1.0, green: 0.55, blue: 0.05,
-                                            alpha: active ? 1.0 : 0.65)
-        }
-        SCNTransaction.commit()
-    }
-
-    private func setCloudHighlighted(name: String, active: Bool) {
-        guard let node = cloudNodes[name] else { return }
-        SCNTransaction.begin(); SCNTransaction.animationDuration = 0.5
-        let s: CGFloat = active ? 1.18 : 1.0; node.scale = SCNVector3(s, s, s)
-        SCNTransaction.commit()
-    }
-
-    // MARK: – Approach Glows (Annäherungs-Leuchten vor dem Trigger)
-
-    private func setChordApproachGlow(name: String, proximity: Float) {
-        guard name != interactionRuntime.activeKey,
-              let node = chordNodes[name],
-              let sn   = node.childNode(withName: "sphere", recursively: false),
-              let mat  = sn.geometry?.firstMaterial,
-              let col  = mat.diffuse.contents as? NSColor else { return }
-        mat.emission.contents = col.withAlphaComponent(CGFloat(0.22 + Double(proximity) * 0.55))
-        let s = CGFloat(1.0 + Double(proximity) * 0.22)
-        node.scale = SCNVector3(s, s, s)
-    }
-
-    private func resetChordApproachGlow(_ name: String) {
-        guard name != interactionRuntime.activeKey,
-              let node = chordNodes[name],
-              let sn   = node.childNode(withName: "sphere", recursively: false),
-              let mat  = sn.geometry?.firstMaterial,
-              let col  = mat.diffuse.contents as? NSColor else { return }
-        SCNTransaction.begin(); SCNTransaction.animationDuration = 0.5
-        mat.emission.contents = col.withAlphaComponent(0.22)
-        node.scale = SCNVector3(1, 1, 1)
-        SCNTransaction.commit()
-    }
-
-    private func setPortalApproachGlow(name: String, proximity: Float) {
-        guard name != interactionRuntime.portalActiveKey,
-              let node = bassPortalNodes[name],
-              let ring = node.childNode(withName: "ring", recursively: false),
-              let mat  = ring.geometry?.firstMaterial else { return }
-        let alpha = CGFloat(0.50 + Double(proximity) * 0.50)
-        mat.emission.contents = NSColor(calibratedRed: 1.0, green: 0.55, blue: 0.05, alpha: alpha)
-        let s = CGFloat(1.0 + Double(proximity) * 0.20)
-        node.scale = SCNVector3(s, s, s)
-    }
-
-    private func resetPortalApproachGlow(_ name: String) {
-        guard name != interactionRuntime.portalActiveKey,
-              let node = bassPortalNodes[name],
-              let ring = node.childNode(withName: "ring", recursively: false),
-              let mat  = ring.geometry?.firstMaterial else { return }
-        SCNTransaction.begin(); SCNTransaction.animationDuration = 0.5
-        mat.emission.contents = NSColor(calibratedRed: 1.0, green: 0.55, blue: 0.05, alpha: 0.65)
-        node.scale = SCNVector3(1, 1, 1)
-        SCNTransaction.commit()
-    }
-
-    private func setCloudApproachGlow(name: String, proximity: Float) {
-        guard name != interactionRuntime.cloudActiveKey, let node = cloudNodes[name] else { return }
-        node.scale = SCNVector3(CGFloat(1.0 + Double(proximity) * 0.18),
-                                CGFloat(1.0 + Double(proximity) * 0.18),
-                                CGFloat(1.0 + Double(proximity) * 0.18))
-    }
-
-    private func resetCloudApproachGlow(_ name: String) {
-        guard name != interactionRuntime.cloudActiveKey, let node = cloudNodes[name] else { return }
-        SCNTransaction.begin(); SCNTransaction.animationDuration = 0.5
-        node.scale = SCNVector3(1, 1, 1)
-        SCNTransaction.commit()
-    }
-
-    // MARK: – Visual: Akkord-Kugel
-
-    private func makeChordNode(chord: ChordData, position: SCNVector3, uniqueName: String) -> SCNNode {
-        let container = SCNNode(); container.position = position; container.name = uniqueName
-        let visR = CGFloat(AppSettings.shared.render.chordRadius)
-        let hq   = AppSettings.shared.render.highQualityRendering
-
-        // ── Easter Theme: Ostereier (überschreibt alle anderen Modi) ─────────
-        if AppSettings.shared.render.easterTheme {
-            container.addChildNode(makeEasterEggNode(chord: chord, visR: visR))
-            return container
-        }
-
-        // ── Visueller Körper (Kugel / Voxel / Minimalistisch / C64 / Pril) ──
-        let visualNode: SCNNode
-        switch AppSettings.shared.render.chordVisualMode {
-        case 1:  visualNode = makeVoxelBodyNode(chord: chord, visR: visR, hq: hq)
-        case 2:  visualNode = makeMinimalistNode(chord: chord, visR: visR)
-        case 3:  visualNode = makeC64Node(chord: chord, visR: visR)
-        case 4:  visualNode = makePrilFlowerNode(chord: chord, visR: visR)
-        default: visualNode = makeSphereVisualNode(chord: chord, visR: visR, hq: hq)
-        }
-        container.addChildNode(visualNode)
-
-        // Akkord-Namen werden vom Lock-On Targeting Overlay (SwiftUI) angezeigt.
-        return container
-    }
-
-    // ── Kugel-Visual (klassisch) ──────────────────────────────────────────
-    private func makeSphereVisualNode(chord: ChordData, visR: CGFloat, hq: Bool) -> SCNNode {
-        let sphere = SCNSphere(radius: visR); sphere.segmentCount = 24
-        let mat    = SCNMaterial()
-        let color  = chordColor(for: chord.name)
-        if hq {
-            mat.lightingModel      = .physicallyBased
-            mat.roughness.contents = NSNumber(value: 0.28)
-            mat.metalness.contents = NSNumber(value: 0.62)
-        } else {
-            mat.lightingModel     = .phong
-            mat.specular.contents = NSColor.white
-            mat.shininess         = 70
-        }
-        mat.diffuse.contents  = color
-        mat.emission.contents = color.withAlphaComponent(0.22)
-        sphere.materials = [mat]
-        let sn = SCNNode(geometry: sphere); sn.name = "sphere"
-        sn.castsShadow = hq
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.6; pulse.toValue = 1.0
-        pulse.duration = 1.8 + Double.random(in: 0...1.2)
-        pulse.autoreverses = true; pulse.repeatCount = .infinity
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        sn.addAnimation(pulse, forKey: "pulse")
-        return sn
-    }
-
-    // ── Voxel-Mob-Visual 🐷 ──────────────────────────────────────────────
-    // Akkordtyp → Mob:  maj7=Creeper(grün)  m7=Enderman(schwarz)
-    //                   m7b5=Fledermaus(lila)  sonst=Schwein(pink)
-    // Körper-/Kopffarbe = kanonische Mob-Farbe
-    // Akkordfarbe = Glow/Emission (leuchtet in der Akkordfarbe)
-    private func makeVoxelBodyNode(chord: ChordData, visR: CGFloat, hq: Bool) -> SCNNode {
-        let container  = SCNNode(); container.name = "sphere"  // ← Glow-Effekte greifen hier an
-        let accentColor = chordColor(for: chord.name)          // Akkordfarbe nur für Glow
-        let sfx        = chordSuffix(chord.name)
-        let s          = visR
-
-        // ── Kanonische Mob-Farben ─────────────────────────────────────────
-        let isCreeper  = sfx.contains("maj7") || sfx.contains("maj9")
-        let isBat      = sfx.contains("m7b5") || sfx.contains("ø") || sfx.contains("dim")
-        let isEnderman = sfx.contains("m7") || sfx.contains("m9")
-        // Pig = alles andere
-
-        let bodyColor: NSColor
-        let headColor: NSColor
-        switch true {
-        case isCreeper:
-            bodyColor = NSColor(calibratedRed: 0.18, green: 0.60, blue: 0.18, alpha: 1)  // Creeper-Grün
-            headColor = NSColor(calibratedRed: 0.22, green: 0.68, blue: 0.22, alpha: 1)
-        case isBat:
-            bodyColor = NSColor(calibratedRed: 0.22, green: 0.12, blue: 0.30, alpha: 1)  // Dunkelviolett
-            headColor = NSColor(calibratedRed: 0.28, green: 0.15, blue: 0.38, alpha: 1)
-        case isEnderman:
-            bodyColor = NSColor(calibratedRed: 0.08, green: 0.06, blue: 0.12, alpha: 1)  // Fast-Schwarz
-            headColor = NSColor(calibratedRed: 0.10, green: 0.08, blue: 0.16, alpha: 1)
-        default:
-            bodyColor = NSColor(calibratedRed: 0.95, green: 0.62, blue: 0.72, alpha: 1)  // Schweine-Pink
-            headColor = NSColor(calibratedRed: 1.00, green: 0.70, blue: 0.78, alpha: 1)
-        }
-
-        // Hilfsfunktion: Material – Körperfarbe als diffuse, Akkordfarbe als Glow
-        func mat(_ c: NSColor, emitColor: NSColor? = nil, emitA: CGFloat = 0.0) -> SCNMaterial {
-            let m = SCNMaterial()
-            if hq { m.lightingModel = .physicallyBased
-                    m.roughness.contents = NSNumber(value: 0.92)
-                    m.metalness.contents = NSNumber(value: 0.02) }
-            else  { m.lightingModel = .phong }
-            m.diffuse.contents  = c
-            let glow = emitColor ?? accentColor
-            m.emission.contents = glow.withAlphaComponent(emitA)
-            return m
-        }
-        func addBox(to parent: SCNNode, w: CGFloat, h: CGFloat, d: CGFloat,
-                    chamfer: CGFloat = 0, color c: NSColor,
-                    emitColor: NSColor? = nil, emitA: CGFloat = 0.0,
-                    pos: SCNVector3 = .init(0,0,0), rot: SCNVector3 = .init(0,0,0)) {
-            let b = SCNBox(width: w, height: h, length: d, chamferRadius: chamfer)
-            b.materials = [mat(c, emitColor: emitColor, emitA: emitA)]
-            let n = SCNNode(geometry: b); n.position = pos; n.eulerAngles = rot
-            n.castsShadow = hq; parent.addChildNode(n)
-        }
-
-        let bW = s * 1.8, bH = s * 2.2, bD = s * 1.2
-        let hS = s * 1.6
-        let headY = Float(bH / 2 + hS / 2)
-        let fZ    = Float(hS / 2) + 1
-
-        // ── Körper (leuchtet dezent in Akkordfarbe) ───────────────────────
-        let bodyGeo = SCNBox(width: bW, height: bH, length: bD, chamferRadius: s * 0.04)
-        bodyGeo.materials = [mat(bodyColor, emitA: 0.18)]
-        let bodyNode = SCNNode(geometry: bodyGeo); bodyNode.castsShadow = hq
-        container.addChildNode(bodyNode)
-
-        // ── Kopf ──────────────────────────────────────────────────────────
-        addBox(to: container, w: hS, h: hS, d: hS, chamfer: s * 0.03,
-               color: headColor, emitA: 0.20, pos: SCNVector3(0, headY, 0))
-
-        // ── Typ-spezifische Gesichtsmerkmale ──────────────────────────────
-        if isCreeper {
-            // CREEPER – schwarze quadratische Augen + T-Mund
-            for xOff: Float in [-Float(s)*0.28, Float(s)*0.28] {
-                addBox(to: container, w: hS*0.22, h: hS*0.22, d: s*0.06,
-                       color: .black, pos: SCNVector3(xOff, headY + Float(s*0.12), fZ))
-            }
-            for xi: Float in [-1, 0] { for yi: Float in [0, 1] {
-                addBox(to: container, w: hS*0.15, h: hS*0.15, d: s*0.04, color: .black,
-                       pos: SCNVector3(xi*Float(s*0.17)+Float(s*0.05),
-                                       headY - Float(s*0.10) + yi*Float(s*0.17), fZ))
-            }}
-
-        } else if isBat {
-            // FLEDERMAUS – leuchtend rote Augen + Flügel in Akkordfarbe
-            let eyeC = NSColor(calibratedRed: 1.0, green: 0.05, blue: 0.05, alpha: 1)
-            for xOff: Float in [-Float(s)*0.25, Float(s)*0.25] {
-                addBox(to: container, w: hS*0.18, h: hS*0.24, d: s*0.05,
-                       color: eyeC, emitColor: eyeC, emitA: 0.90,
-                       pos: SCNVector3(xOff, headY + Float(s*0.06), fZ))
-            }
-            for sign: Float in [-1, 1] {
-                addBox(to: container, w: s*1.1, h: s*1.5, d: s*0.10,
-                       color: bodyColor.blended(withFraction: 0.3, of: .black) ?? bodyColor,
-                       emitA: 0.30,
-                       pos: SCNVector3(sign * Float(bW/2 + s*0.55), Float(s*0.3), 0),
-                       rot: SCNVector3(0, 0, -sign * 0.45))
-            }
-
-        } else if isEnderman {
-            // ENDERMAN – schmale lila Augen, lange Arme in Akkordfarbe
-            let eyeC = NSColor(calibratedRed: 0.55, green: 0.0, blue: 1.0, alpha: 1)
-            for xOff: Float in [-Float(s)*0.30, Float(s)*0.30] {
-                addBox(to: container, w: hS*0.20, h: hS*0.10, d: s*0.05,
-                       color: eyeC, emitColor: eyeC, emitA: 0.95,
-                       pos: SCNVector3(xOff, headY + Float(s*0.10), fZ))
-            }
-            for sign: Float in [-1, 1] {
-                addBox(to: container, w: s*0.35, h: bH*0.9, d: s*0.35,
-                       color: bodyColor, emitA: 0.12,
-                       pos: SCNVector3(sign * Float(bW/2 + s*0.18), -Float(bH*0.05), 0))
-            }
-
-        } else {
-            // SCHWEIN – pinke Schnaupe, schwarze Augen
-            addBox(to: container, w: hS*0.55, h: hS*0.38, d: s*0.10, chamfer: s*0.05,
-                   color: headColor, emitA: 0.15,
-                   pos: SCNVector3(0, headY - Float(s*0.10), fZ + 1.0))
-            for xOff: Float in [-Float(s)*0.13, Float(s)*0.13] {
-                addBox(to: container, w: hS*0.13, h: hS*0.12, d: s*0.06,
-                       color: NSColor(calibratedRed: 0.28, green: 0.06, blue: 0.06, alpha: 1),
-                       pos: SCNVector3(xOff, headY - Float(s*0.10), fZ + 2.5))
-            }
-            for xOff: Float in [-Float(s)*0.27, Float(s)*0.27] {
-                addBox(to: container, w: hS*0.16, h: hS*0.16, d: s*0.05,
-                       color: .black, pos: SCNVector3(xOff, headY + Float(s*0.15), fZ))
-            }
-        }
-
-        // ── Pulse-Animation ───────────────────────────────────────────────
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.6; pulse.toValue = 1.0
-        pulse.duration = 1.8 + Double.random(in: 0...1.2)
-        pulse.autoreverses = true; pulse.repeatCount = .infinity
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        container.addAnimation(pulse, forKey: "pulse")
-        return container
-    }
-
-    // ── Minimalistisch: Drahtgitter-Kugel ────────────────────────────────
-    private func makeMinimalistNode(chord: ChordData, visR: CGFloat) -> SCNNode {
-        let sphere = SCNSphere(radius: visR)
-        sphere.segmentCount = 10        // wenige Segmente → klar sichtbare Kanten
-        let color = chordColor(for: chord.name)
-        let mat   = SCNMaterial()
-        mat.lightingModel     = .constant
-        mat.fillMode          = .lines
-        mat.diffuse.contents  = color
-        mat.emission.contents = color   // Linien leuchten satt
-        mat.isDoubleSided     = true
-        sphere.materials      = [mat]
-        let sn = SCNNode(geometry: sphere); sn.name = "sphere"
-        // Langsame Eigenrotation → Drahtgitter dreht sich leise
-        let rot = CABasicAnimation(keyPath: "eulerAngles.y")
-        rot.fromValue = 0.0; rot.toValue = Double.pi * 2
-        rot.duration  = 7.0 + Double.random(in: 0...3.0)
-        rot.repeatCount = .infinity
-        sn.addAnimation(rot, forKey: "spin")
-        return sn
-    }
-
-    // ── C64-Hommage: Pixel-Sprite mit C64-Farbpalette ────────────────────
-    private func makeC64Node(chord: ChordData, visR: CGFloat) -> SCNNode {
-        let color = c64PaletteColor(for: chord.name)
-        // Haupt-Sprite-Block (der "Körper")
-        let block = SCNBox(width: visR * 1.6, height: visR * 1.4, length: visR * 0.45,
-                           chamferRadius: 0)
-        let mat = SCNMaterial()
-        mat.lightingModel     = .constant
-        mat.diffuse.contents  = color
-        mat.emission.contents = color.withAlphaComponent(0.55)
-        block.materials = [mat]
-        let sn = SCNNode(geometry: block); sn.name = "sphere"
-
-        // Zwei Pixel-Augen (schwarze Quadrate)
-        let eyeColor = NSColor(white: 0.0, alpha: 1.0)
-        for xOff: CGFloat in [-visR * 0.38, visR * 0.38] {
-            let eye = SCNBox(width: visR * 0.28, height: visR * 0.28,
-                             length: visR * 0.50, chamferRadius: 0)
-            let em  = SCNMaterial(); em.lightingModel = .constant
-            em.diffuse.contents = eyeColor; eye.materials = [em]
-            let en  = SCNNode(geometry: eye)
-            en.position = SCNVector3(xOff, visR * 0.16, 0)
-            sn.addChildNode(en)
-        }
-        // Mund (ein horizontaler Pixel-Balken)
-        let mouth = SCNBox(width: visR * 0.72, height: visR * 0.18,
-                           length: visR * 0.50, chamferRadius: 0)
-        let mm = SCNMaterial(); mm.lightingModel = .constant
-        mm.diffuse.contents = eyeColor; mouth.materials = [mm]
-        let mn = SCNNode(geometry: mouth)
-        mn.position = SCNVector3(0, -visR * 0.28, 0)
-        sn.addChildNode(mn)
-
-        // C64-typisches Blinken (Cursor-Rhythmus)
-        let blink = CAKeyframeAnimation(keyPath: "opacity")
-        blink.values   = [1.0, 1.0, 0.05, 1.0, 1.0]
-        blink.keyTimes = [0.0, 0.82, 0.88, 0.94, 1.0]
-        blink.duration = 3.2 + Double.random(in: 0...2.5)
-        blink.repeatCount = .infinity
-        sn.addAnimation(blink, forKey: "blink")
-        return sn
-    }
-
-    // C64-Farbpalette: 16 Farben, auf Akkordtypen gemappt
-    private func c64PaletteColor(for name: String) -> NSColor {
-        let sfx = chordSuffix(name)
-        if sfx.contains("maj9")                               { return NSColor(calibratedRed: 0.67, green: 1.00, blue: 0.40, alpha: 1) } // Hellgrün
-        if sfx.contains("maj7")                               { return NSColor(calibratedRed: 0.93, green: 0.93, blue: 0.47, alpha: 1) } // Gelb
-        if sfx.contains("m9")                                 { return NSColor(calibratedRed: 0.00, green: 0.53, blue: 1.00, alpha: 1) } // Hellblau
-        if sfx.contains("m7b5") || sfx.contains("ø")         { return NSColor(calibratedRed: 0.80, green: 0.27, blue: 0.80, alpha: 1) } // Lila
-        if sfx.contains("dim7") || sfx == "dim"               { return NSColor(calibratedRed: 0.20, green: 0.20, blue: 0.20, alpha: 1) } // Dunkelgrau
-        if sfx.contains("m7")                                 { return NSColor(calibratedRed: 0.00, green: 0.00, blue: 0.67, alpha: 1) } // Blau
-        if sfx == "7" || sfx == "9"                           { return NSColor(calibratedRed: 0.87, green: 0.53, blue: 0.33, alpha: 1) } // Orange
-        if sfx.contains("sus")                                { return NSColor(calibratedRed: 0.67, green: 1.00, blue: 0.93, alpha: 1) } // Cyan
-        if sfx == "6" || sfx == "add9"                        { return NSColor(calibratedRed: 0.00, green: 0.80, blue: 0.33, alpha: 1) } // Grün
-        if sfx == "m"                                         { return NSColor(calibratedRed: 0.53, green: 0.00, blue: 0.00, alpha: 1) } // Rot
-        if sfx == "aug" || sfx.contains("s5")                 { return NSColor(calibratedRed: 0.87, green: 0.27, blue: 0.53, alpha: 1) } // Pink
-        return NSColor(calibratedRed: 0.93, green: 0.93, blue: 0.93, alpha: 1)    // Weiß
-    }
-
-    // ── Pril-Blume: 70er-Retro-Blume mit Mittelpunkt + 6 Blütenblättern ──
-    private func makePrilFlowerNode(chord: ChordData, visR: CGFloat) -> SCNNode {
-        let color = chordColor(for: chord.name)
-
-        // Mittelpunkt-Scheibe (flacher Zylinder, Achse zeigt nach vorne = Z)
-        let disc = SCNCylinder(radius: visR * 0.52, height: visR * 0.20)
-        let cm   = SCNMaterial()
-        cm.lightingModel     = .constant
-        cm.diffuse.contents  = color
-        cm.emission.contents = color.withAlphaComponent(0.45)
-        cm.isDoubleSided     = true
-        disc.materials       = [cm]
-        let sn = SCNNode(geometry: disc); sn.name = "sphere"
-        // Zylinder-Achse ist Y → 90° um X drehen damit die Scheibe in der XY-Ebene liegt
-        sn.eulerAngles = SCNVector3(CGFloat.pi / 2, 0, 0)
-
-        // 6 Blütenblätter im Kreis
-        let petalDist: CGFloat = visR * 0.88
-        let petalR:    CGFloat = visR * 0.33
-        // Alternierend zwei Farbtöne (70er Zweifarbigkeit)
-        let petalA = color.blended(withFraction: 0.30, of: NSColor.white) ?? color
-        let petalB = color.blended(withFraction: 0.20, of: NSColor.black) ?? color
-        for i in 0..<6 {
-            let angle  = CGFloat(i) * .pi * 2.0 / 6.0
-            let petal  = SCNSphere(radius: petalR)
-            petal.segmentCount = 10
-            let pm = SCNMaterial()
-            pm.lightingModel     = .constant
-            pm.diffuse.contents  = i % 2 == 0 ? petalA : petalB
-            pm.emission.contents = (i % 2 == 0 ? petalA : petalB).withAlphaComponent(0.35)
-            petal.materials = [pm]
-            let pn = SCNNode(geometry: petal)
-            pn.position = SCNVector3(cos(angle) * petalDist, sin(angle) * petalDist, 0)
-            pn.scale    = SCNVector3(1.0, 1.0, 0.45)   // flach drücken = Blütenblatt
-            sn.addChildNode(pn)
-        }
-        // Kleiner weißer Kern in der Mitte (das Pril-Zentrum)
-        let core  = SCNCylinder(radius: visR * 0.20, height: visR * 0.22)
-        let corem = SCNMaterial(); corem.lightingModel = .constant
-        corem.diffuse.contents  = NSColor.white
-        corem.emission.contents = NSColor.white.withAlphaComponent(0.70)
-        core.materials = [corem]
-        sn.addChildNode(SCNNode(geometry: core))
-
-        // Sanfte Eigenrotation (die Blume dreht sich gemächlich)
-        let spin = CABasicAnimation(keyPath: "eulerAngles.y")
-        spin.fromValue  = 0.0
-        spin.toValue    = Double.pi * 2
-        spin.duration   = 14.0 + Double.random(in: 0...5.0)
-        spin.repeatCount = .infinity
-        sn.addAnimation(spin, forKey: "spin")
-        return sn
-    }
-
-    // MARK: – Visual: Bass-Portal (Diamant, Radius aus AppSettings)
+    // MARK: – Feste Aufstellungen (Status Quo, Harmony Codex, HarmonyWeb)
     //
-    // Geometrie: zwei SCNPyramid Rücken an Rücken → Oktaeder-/Diamantform.
-    // Ersetzt den früheren SCNTorus (Mode 0/1/2) und Kugelkranz (Mode 4).
-    // Kostenvorteil: ~6 Dreiecke pro Pyramide (12 gesamt) statt ~1152 (Torus)
-    // bzw. ~3200 (16 Kugeln × segmentCount 10).
-    // Triggerlogik, Proximitiy-Hitbox, Positionen und Namen: unverändert.
+    // Die Aufstellungen selbst sind reine Funktionen (WorldPlacement.swift);
+    // hier wird nur übernommen.
 
-    private func makeBassPortalNode(bassNote: Int, rng: inout SeededRNG) -> SCNNode {
-        let container = SCNNode()
-        let mode  = AppSettings.shared.render.chordVisualMode
-        let rr    = CGFloat(AppSettings.shared.render.portalRadius)
-        let hq    = AppSettings.shared.render.highQualityRendering
-        let amber = NSColor(calibratedRed: 1.0, green: 0.55, blue: 0.05, alpha: 1.0)
+    private func buildCuratedLayout() {
+        apply(CuratedLayouts.statusQuo(chords: allChords), at: curatedCoord)
+    }
 
-        // ── Easter Theme: Möhre statt Diamant ────────────────────────────────
-        if AppSettings.shared.render.easterTheme {
-            return makeCarrotNode(rr: rr, rng: &rng)
+    private func buildHarmonyCodexLayout() {
+        apply(CuratedLayouts.harmonyCodex(chords: allChords), at: curatedCoord)
+    }
+
+    /// - Parameter resetCamera: beim Reload (reloadJsonWebLayout) `false`,
+    ///   damit die Spielerposition erhalten bleibt.
+    private func buildJsonWebLayout(map: HarmonyMap, resetCamera: Bool = true) {
+        guard let web = CuratedLayouts.harmonyWeb(map: map, layer: jsonWebLayer) else { return }
+        apply(web.placement, at: jsonWebCoord, resetCamera: resetCamera)
+        if settings.render.showNetworkEdges { enqueueRenderCommand(.edgeRebuild) }
+        let n = web.placement.chords.count
+        print("[JsonWebLayout] ✅ \(n) Nodes im Layer '\(jsonWebLayer)' platziert"
+            + " (\(web.explicitLayoutCount) mit layout3D, \(n - web.explicitLayoutCount) semantischer Fallback"
+            + (web.skippedCount > 0 ? ", \(web.skippedCount) Node(s) außerhalb des Layers übersprungen" : "") + ")")
+    }
+
+    /// Räumt bestehende JSON-Web-Nodes auf und baut das Layout neu.
+    /// Kamera-Reset wird unterdrückt – Spielerposition bleibt erhalten.
+    private func reloadJsonWebLayout() {
+        guard let map = jsonWebMap else { return }
+        reloadAllChunks()
+        buildJsonWebLayout(map: map, resetCamera: false)
+    }
+
+    /// Einziger Übernahmepfad einer Aufstellung in den Szenenbaum. Alle Knoten
+    /// werden als ein Pseudo-Chunk unter `coord` registriert, damit
+    /// `reloadAllChunks()` sie aufräumt. Nur Render-Thread (oder Aufbau).
+    private func apply(_ placement: WorldPlacement, at coord: ChunkCoord, resetCamera: Bool = true) {
+        var nodes: [SCNNode] = []
+
+        for item in placement.chords {
+            chordDataMap[item.key] = item.chord
+            // Position nur als Startwert — einziger Render-Schreibpfad bleibt
+            // applyChordRenderPosition (Anker + Offset).
+            let node = makeChordNode(chord: item.chord, position: SCNVector3(item.position), uniqueName: item.key)
+            chordNodes[item.key] = node
+            chordAnchorPositions[item.key] = item.position
+            chordRenderOffsets[item.key]   = .zero
+            applyChordRenderPosition(key: item.key)
+            rootNode.addChildNode(node)
+            nodes.append(node)
         }
 
-        // ── Diamant-Dimensionen ────────────────────────────────────────────
-        // dw/dl: Basis-Breite/-Tiefe (vergleichbar mit früherem Torus-Durchmesser)
-        // dh: Höhe pro Pyramide; gesamt: 2×dh von Spitze zu Spitze
-        let dw = rr * 0.35
-        let dh = rr * 0.30
-        let dl = rr * 0.35
+        for item in placement.portals {
+            var rng = SeededRNG(seed: item.rngSeed)
+            let portal = makeBassPortalNode(bassNote: item.bassNote, rng: &rng)
+            portal.position = SCNVector3(item.position)
+            portal.name     = item.key
+            portalBassNote[item.key]      = item.bassNote
+            bassPortalNodes[item.key]     = portal
+            bassPortalPositions[item.key] = item.position
+            rootNode.addChildNode(portal)
+            nodes.append(portal)
+        }
 
-        // ── Material je nach Modus ─────────────────────────────────────────
-        let mat = SCNMaterial()
-        switch mode {
-        case 1: // Voxel – mattig orange
-            mat.lightingModel     = .phong
-            mat.diffuse.contents  = NSColor(calibratedRed: 0.82, green: 0.40, blue: 0.10, alpha: 1)
-            mat.emission.contents = NSColor(calibratedRed: 0.82, green: 0.40, blue: 0.10, alpha: 0.30)
-            mat.specular.contents = NSColor.white; mat.shininess = 12
-        case 2: // Minimal – Drahtgitter
-            mat.lightingModel     = .constant; mat.fillMode = .lines
-            mat.diffuse.contents  = amber; mat.emission.contents = amber
-            mat.isDoubleSided     = true
-        case 3: // C64 – retro orange
+        if let b = placement.banner {
+            let text      = SCNText(string: b.text, extrusionDepth: b.extrusion)
+            text.font     = NSFont.systemFont(ofSize: b.fontSize, weight: .bold)
+            text.flatness = b.flatness; text.chamferRadius = b.chamfer
+            let mat = SCNMaterial()
             mat.lightingModel     = .constant
-            let c = NSColor(calibratedRed: 0.87, green: 0.53, blue: 0.33, alpha: 1)
-            mat.diffuse.contents  = c; mat.emission.contents = c.withAlphaComponent(0.6)
-        case 4: // Pril – leuchtendes Gelb-Orange
-            mat.lightingModel     = .constant
-            let c = NSColor(calibratedHue: 0.10, saturation: 0.90, brightness: 1.0, alpha: 1)
-            mat.diffuse.contents  = c; mat.emission.contents = c.withAlphaComponent(0.60)
-        default: // 0 – Amber, PBR oder Phong
-            if hq {
-                mat.lightingModel      = .physicallyBased
-                mat.roughness.contents = NSNumber(value: 0.15)
-                mat.metalness.contents = NSNumber(value: 0.88)
-            } else {
-                mat.lightingModel      = .phong
-                mat.specular.contents  = NSColor.white; mat.shininess = 55
-            }
-            mat.diffuse.contents  = amber
-            mat.emission.contents = amber.withAlphaComponent(0.55)
+            mat.diffuse.contents  = NSColor(calibratedRed: b.diffuseRGB.x, green: b.diffuseRGB.y, blue: b.diffuseRGB.z, alpha: 1)
+            mat.emission.contents = NSColor(calibratedRed: b.emissionRGB.x, green: b.emissionRGB.y, blue: b.emissionRGB.z, alpha: 1)
+            text.materials = [mat]
+            let container = SCNNode()
+            container.position = SCNVector3(b.position)
+            let bb = SCNBillboardConstraint(); bb.freeAxes = []
+            container.constraints = [bb]
+            let textNode = SCNNode(geometry: text)
+            let (bMin, bMax) = text.boundingBox
+            let halfW: CGFloat = (bMax.x - bMin.x) > 1.0 ? (bMax.x - bMin.x) / 2.0 : b.fallbackHalfWidth
+            textNode.position = SCNVector3(-halfW, 0, 0)
+            let pulse = CABasicAnimation(keyPath: "opacity")
+            pulse.fromValue = b.pulseFrom; pulse.toValue = b.pulseTo; pulse.duration = b.pulseDuration
+            pulse.autoreverses = true; pulse.repeatCount = .infinity
+            pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            container.addAnimation(pulse, forKey: "pulse")
+            container.addChildNode(textNode)
+            rootNode.addChildNode(container)
+            nodes.append(container)
         }
 
-        // ── Obere Pyramide: Basis bei y=0, Spitze nach oben (+y) ──────────
-        let topGeo = SCNPyramid(width: dw, height: dh, length: dl)
-        topGeo.materials = [mat]
-        let top = SCNNode(geometry: topGeo)
-        top.name = "diamond_top"
-        top.castsShadow = hq && mode == 0
-        container.addChildNode(top)
-
-        // ── Untere Pyramide: um X-Achse gespiegelt, Spitze nach unten (−y) ─
-        let botGeo = SCNPyramid(width: dw, height: dh, length: dl)
-        botGeo.materials = [mat]
-        let bot = SCNNode(geometry: botGeo)
-        bot.name = "diamond_bot"
-        bot.eulerAngles = SCNVector3(Float.pi, 0, 0)
-        bot.castsShadow = hq && mode == 0
-        container.addChildNode(bot)
-
-        // Basstonname wird über das SwiftUI-HUD (approachBassLabel) angezeigt.
-
-        // ── Pulse: unveränderter Opacity-Sweep, passt zum Diamanten ──────────
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.50; pulse.toValue = 1.0
-        pulse.duration = 2.8 + Double(rng.f(in: 0...1.5))
-        pulse.autoreverses = true; pulse.repeatCount = .infinity
-        container.addAnimation(pulse, forKey: "pulse")
-        return container
-    }
-
-    // MARK: – Visual: Easter Theme
-
-    // ── Osterei (Akkord-Knoten) ───────────────────────────────────────────────
-    // Nur aktiv wenn AppSettings.shared.render.easterTheme == true.
-    // Geometrie: SCNSphere mit Y-Skalierung 1.35 → Ei-Form + dekoratives Äquatorband.
-    // Node-Name "sphere": Scale-Effekt bei Akkord-Aktivierung bleibt aktiv (wie Voxel-Modus).
-    // Glow-Effekt greift nicht (kein Geometry am "sphere"-Container) — harmonisch unkritisch.
-    // Hitbox, Position, Trigger-Logik: unverändert.
-
-    private func makeEasterEggNode(chord: ChordData, visR: CGFloat) -> SCNNode {
-        // Wrapper heißt "sphere" — Glow-Lookup childNode(withName:"sphere") findet ihn,
-        // geometry=nil → Emission-Update schlägt still fehl, Scale-Update greift.
-        let wrapper = SCNNode(); wrapper.name = "sphere"
-
-        // Pastellfarbe: Akkordfarbe + 45 % Weiß → weiche Oster-Tönung
-        let baseColor = chordColor(for: chord.name)
-        let pastel    = baseColor.blended(withFraction: 0.45, of: .white) ?? baseColor
-
-        // Ei-Körper: Kugel mit Y-Skalierung
-        let sphere = SCNSphere(radius: visR); sphere.segmentCount = 20
-        let bodyMat = SCNMaterial()
-        bodyMat.lightingModel     = .phong
-        bodyMat.diffuse.contents  = pastel
-        bodyMat.emission.contents = pastel.withAlphaComponent(0.20)
-        bodyMat.specular.contents = NSColor.white; bodyMat.shininess = 65
-        sphere.materials = [bodyMat]
-        let eggNode = SCNNode(geometry: sphere)
-        eggNode.scale = SCNVector3(1.0, 1.35, 1.0)
-        wrapper.addChildNode(eggNode)
-
-        // Dekoband: dünner Zylinder um den Äquator (unabhängig von Egg-Y-Scale)
-        let band = SCNCylinder(radius: visR * 1.06, height: visR * 0.13)
-        band.radialSegmentCount = 18
-        let bandMat = SCNMaterial()
-        bandMat.lightingModel     = .constant
-        let stripe = baseColor.blended(withFraction: 0.18, of: .white) ?? baseColor
-        bandMat.diffuse.contents  = stripe
-        bandMat.emission.contents = stripe.withAlphaComponent(0.45)
-        bandMat.isDoubleSided     = true
-        band.materials = [bandMat]
-        wrapper.addChildNode(SCNNode(geometry: band))
-
-        // Sanfte Dauerrotation (schräge Achse für organische Wirkung)
-        eggNode.runAction(.repeatForever(
-            .rotateBy(x: 0, y: .pi * 2, z: CGFloat(Float.pi * 0.05),
-                      duration: 14.0 + Double.random(in: 0...5))
-        ))
-
-        // Pulse
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.65; pulse.toValue = 1.0
-        pulse.duration  = 1.9 + Double.random(in: 0...1.2)
-        pulse.autoreverses = true; pulse.repeatCount = .infinity
-        pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-        wrapper.addAnimation(pulse, forKey: "pulse")
-
-        return wrapper
-    }
-
-    // ── Möhre (Bass-Portal) ──────────────────────────────────────────────────
-    // Nur aktiv wenn easterTheme == true.
-    // Körper: invertierte SCNPyramid (Spitze nach unten), orange.
-    // Blattwerk: 3 kleine grüne SCNPyramid-Knospen am Kopf, leicht gespreizt.
-    // Pulse: identisch mit Diamant-Portal. Hitbox, Basslogik: unverändert.
-
-    private func makeCarrotNode(rr: CGFloat, rng: inout SeededRNG) -> SCNNode {
-        let container = SCNNode()
-        let carrotH   = rr * 0.55
-        let carrotW   = rr * 0.22
-
-        // Möhrenkörper: Pyramide, Spitze nach unten
-        let bodyGeo = SCNPyramid(width: carrotW, height: carrotH, length: carrotW)
-        let bodyMat = SCNMaterial()
-        bodyMat.lightingModel     = .phong
-        bodyMat.diffuse.contents  = NSColor(calibratedRed: 1.0,  green: 0.50, blue: 0.05, alpha: 1)
-        bodyMat.emission.contents = NSColor(calibratedRed: 1.0,  green: 0.40, blue: 0.05, alpha: 0.30)
-        bodyMat.specular.contents = NSColor.white; bodyMat.shininess = 45
-        bodyGeo.materials = [bodyMat]
-        let bodyNode = SCNNode(geometry: bodyGeo)
-        // SCNPyramid: Basis bei y=0, Spitze bei y=+carrotH → π-Kipp für Spitze nach unten
-        bodyNode.eulerAngles = SCNVector3(Float.pi, 0, 0)
-        // Verschiebung: Basis (jetzt unten) bei y=0, Spitze bei y=carrotH → Mitte bei carrotH/2
-        bodyNode.position = SCNVector3(0, Float(carrotH) * 0.5, 0)
-        container.addChildNode(bodyNode)
-
-        // Grünes Blattwerk: 3 Pyramiden-Knospen am Kopf, gleichmäßig gespreizt
-        let leafGreen = NSColor(calibratedRed: 0.18, green: 0.68, blue: 0.12, alpha: 1)
-        let leafMat   = SCNMaterial()
-        leafMat.lightingModel     = .phong
-        leafMat.diffuse.contents  = leafGreen
-        leafMat.emission.contents = leafGreen.withAlphaComponent(0.28)
-        let leafH  = rr * 0.28
-        let leafW  = rr * 0.09
-        let angles: [Float] = [0, Float.pi * 2/3, Float.pi * 4/3]
-        for angle in angles {
-            let leafGeo = SCNPyramid(width: leafW, height: leafH, length: leafW * 0.6)
-            leafGeo.materials = [leafMat]
-            let leafNode = SCNNode(geometry: leafGeo)
-            leafNode.eulerAngles = SCNVector3(-Float.pi * 0.18, angle, 0)
-            leafNode.position    = SCNVector3(
-                sin(angle) * Float(carrotW) * 0.22,
-                Float(carrotH),
-                cos(angle) * Float(carrotW) * 0.22
-            )
-            container.addChildNode(leafNode)
-        }
-
-        // Pulse: identisch mit Diamant-Portal
-        let pulse = CABasicAnimation(keyPath: "opacity")
-        pulse.fromValue = 0.50; pulse.toValue = 1.0
-        pulse.duration  = 2.8 + Double(rng.f(in: 0...1.5))
-        pulse.autoreverses = true; pulse.repeatCount = .infinity
-        container.addAnimation(pulse, forKey: "pulse")
-
-        return container
-    }
-
-    // ── Osterglocken-Cluster / Narzissen (Melodie-Wolke) ─────────────────────
-    // Nur aktiv wenn easterTheme == true.
-    // 1 Hauptblume + 3–4 kleinere Satelliten-Narzissen.
-    // Jede Narzisse: gelbe Trompete (SCNSphere) + 6 abgeflachte Blütenblätter (SCNSphere).
-    // Animation: sanftes Wackeln + langsame Y-Rotation (wie Nebula-Wolke).
-    // Hitbox, Position, Melodielogik: unverändert.
-
-    private func makeEasterBellNode(rng: inout SeededRNG, cr: CGFloat) -> SCNNode {
-        let container = SCNNode()
-
-        // Farbvariante: zufällig crème-gelb oder reinweiß
-        let isYellow    = rng.i(2) == 0
-        let petalColor  = isYellow
-            ? NSColor(calibratedRed: 1.00, green: 0.97, blue: 0.72, alpha: 1)  // Crème-Gelb
-            : NSColor(calibratedRed: 0.97, green: 0.96, blue: 0.90, alpha: 1)  // Reinweiß
-        let trumpetColor = NSColor(calibratedRed: 1.0, green: 0.78, blue: 0.08, alpha: 1) // Dottergelb
-
-        // Materialien einmalig erstellen (werden geteilt)
-        let tMat = SCNMaterial()
-        tMat.lightingModel     = .phong
-        tMat.diffuse.contents  = trumpetColor
-        tMat.emission.contents = trumpetColor.withAlphaComponent(0.50)
-        tMat.specular.contents = NSColor.white; tMat.shininess = 55
-
-        let pMat = SCNMaterial()
-        pMat.lightingModel     = .phong
-        pMat.diffuse.contents  = petalColor
-        pMat.emission.contents = petalColor.withAlphaComponent(0.12)
-        pMat.specular.contents = NSColor.white; pMat.shininess = 30
-
-        // Hilfsfunktion: eine einzelne Narzisse als SCNNode
-        func makeNarcissus(scale s: CGFloat) -> SCNNode {
-            let flower = SCNNode()
-
-            // Trompete: gelbe Kugel im Zentrum
-            let tGeo = SCNSphere(radius: cr * 0.16 * s); tGeo.segmentCount = 10
-            tGeo.materials = [tMat]
-            flower.addChildNode(SCNNode(geometry: tGeo))
-
-            // 6 Blütenblätter, gleichmäßig im Ring, leicht abgeflacht
-            let petalR = cr * 0.17 * s
-            let dist   = cr * 0.27 * s
-            for i in 0..<6 {
-                let angle = Double(i) / 6.0 * .pi * 2
-                let pGeo  = SCNSphere(radius: petalR); pGeo.segmentCount = 8
-                pGeo.materials = [pMat]
-                let pNode = SCNNode(geometry: pGeo)
-                pNode.scale    = SCNVector3(1.0, 0.42, 1.0)
-                pNode.position = SCNVector3(
-                    Float(cos(angle) * dist), 0, Float(sin(angle) * dist)
-                )
-                flower.addChildNode(pNode)
-            }
-            return flower
-        }
-
-        // Hauptblume in der Mitte
-        container.addChildNode(makeNarcissus(scale: 1.0))
-
-        // 3–4 kleinere Satellitenblumen im Volumen
-        let count = 3 + rng.i(2)
-        for _ in 0..<count {
-            let fx = CGFloat(rng.f(in: -Float(cr) * 0.44...Float(cr) * 0.44))
-            let fy = CGFloat(rng.f(in: -Float(cr) * 0.22...Float(cr) * 0.22))
-            let fz = CGFloat(rng.f(in: -Float(cr) * 0.44...Float(cr) * 0.44))
-            let s  = CGFloat(rng.f(in: 0.46...0.80))
-            let mini = makeNarcissus(scale: s)
-            mini.position = SCNVector3(fx, fy, fz)
-            container.addChildNode(mini)
-        }
-
-        // Sanftes Wackeln (wie Nebula-Wolke)
-        let drift = CGFloat(rng.f(in: 4...10))
-        let dur   = Double(rng.f(in: 4...9))
-        let up   = SCNAction.moveBy(x: 0, y: drift,  z: 0, duration: dur)
-        let down = SCNAction.moveBy(x: 0, y: -drift, z: 0, duration: dur)
-        up.timingMode = .easeInEaseOut; down.timingMode = .easeInEaseOut
-        container.runAction(.repeatForever(.sequence([up, down])))
-        container.runAction(.repeatForever(
-            .rotateBy(x: 0, y: .pi * 2, z: 0, duration: Double(rng.f(in: 22...38)))
-        ))
-
-        return container
-    }
-
-    // MARK: – Visual: Melodie-Wolke (modus-abhängig)
-
-    private func makeMelodyCloudNode(rng: inout SeededRNG) -> SCNNode {
-        let cr   = CGFloat(AppSettings.shared.render.cloudRadius)
-        // ── Easter Theme: Osterglocken statt Wolken ───────────────────────────
-        if AppSettings.shared.render.easterTheme { return makeEasterBellNode(rng: &rng, cr: cr) }
-        switch AppSettings.shared.render.chordVisualMode {
-        case 2:  return makeMelodyCloudMinimal(rng: &rng, cr: cr)
-        case 3:  return makeMelodyCloudC64(rng: &rng, cr: cr)
-        case 4:  return makeMelodyCloudPril(rng: &rng, cr: cr)
-        default: return makeMelodyCloudNebula(rng: &rng, cr: cr)  // 0 + 1
+        loadedChunks[coord] = nodes
+        if resetCamera, let cam = placement.cameraReset {
+            requestCameraReset(cam)   // SceneKitView übernimmt auf FlightState
         }
     }
 
-    // Modus 0+1: klassische Nebula-Wolke
-    private func makeMelodyCloudNebula(rng: inout SeededRNG, cr: CGFloat) -> SCNNode {
-        let container = SCNNode()
+    // MARK: – Autopilot-Ziel
 
-        let hue  = Double(rng.f(in: 0.40...0.82))
-        let hue2 = (hue + 0.14).truncatingRemainder(dividingBy: 1.0)
-        let sat  = 0.60 + Double(rng.f()) * 0.28
-        let color  = NSColor(calibratedHue: hue,  saturation: sat,        brightness: 1.0, alpha: 1.0)
-        let color2 = NSColor(calibratedHue: hue2, saturation: sat * 0.75, brightness: 1.0, alpha: 1.0)
-
-        addCloudLayer(to: container, color: color,  radius: cr,        diffA: 0.028, emitA: 0.042, seg: 20)
-        addCloudLayer(to: container, color: color2, radius: cr * 0.60, diffA: 0.055, emitA: 0.085, seg: 16)
-        addCloudLayer(to: container, color: color,  radius: cr * 0.30, diffA: 0.100, emitA: 0.160, seg: 14)
-        addCloudLayer(to: container, color: color,  radius: cr * 0.08, diffA: 1.000, emitA: 0.950, seg: 12)
-
-        for _ in 0..<10 {
-            var u: Float = 0; var v: Float = 0; var s: Float = 2
-            while s >= 1 { u = rng.f(in: -1...1); v = rng.f(in: -1...1); s = u*u + v*v }
-            let sq = sqrt(1 - s)
-            let d  = CGFloat(rng.f(in: Float(cr) * 0.22...Float(cr) * 0.84))
-            let r  = CGFloat(rng.f(in: Float(cr) * 0.04...Float(cr) * 0.15))
-            let blob = SCNSphere(radius: r); blob.segmentCount = 8
-            let bm = SCNMaterial()
-            let bc = rng.i(2) == 0 ? color : color2
-            bm.diffuse.contents  = bc.withAlphaComponent(0.06 + CGFloat(rng.f()) * 0.09)
-            bm.emission.contents = bc.withAlphaComponent(0.09 + CGFloat(rng.f()) * 0.12)
-            bm.isDoubleSided = true; blob.materials = [bm]
-            let bn = SCNNode(geometry: blob)
-            bn.position = SCNVector3(CGFloat(2*u*sq)*d, CGFloat(2*v*sq)*d, CGFloat(1-2*s)*d)
-            container.addChildNode(bn)
+    /// Autopilot-Navigation: rein distanzbasiert, unabhängig vom MIDI-System.
+    ///
+    /// Prinzip: Das Schiff fliegt das aktuelle Ziel-Zentrum konsequent an.
+    /// Sobald es nah genug am Zentrum ist (passThru-Radius), wird sofort das
+    /// nächste Ziel über Netzwerk-Kanten bestimmt – einmalig, ohne Schwanken.
+    /// "Kein aktiver Akkord" spielt für die Navigation keine Rolle mehr.
+    func updateAutopilotTarget(cameraPos: SCNVector3) {
+        guard settings.flight.autopilotEnabled else {
+            autopilotEngine.reset()
+            return
         }
-        for _ in 0..<7 {
-            let angle = Double(rng.f()) * Double.pi * 2
-            let dist  = CGFloat(rng.f()) * cr * 0.28
-            let r     = CGFloat(rng.f(in: 1.2...3.2))
-            let fy    = CGFloat(rng.f(in: -Float(cr) * 0.20...Float(cr) * 0.20))
-            let spark = SCNSphere(radius: r); spark.segmentCount = 4
-            let sm = SCNMaterial()
-            sm.diffuse.contents = color.withAlphaComponent(0.9)
-            sm.emission.contents = color; sm.lightingModel = .constant
-            spark.materials = [sm]
-            let sn = SCNNode(geometry: spark)
-            sn.position = SCNVector3(CGFloat(cos(angle))*dist, fy, CGFloat(sin(angle))*dist)
-            container.addChildNode(sn)
+
+        let camF = simd_float3(Float(cameraPos.x), Float(cameraPos.y), Float(cameraPos.z))
+        let passThru = Float(settings.render.chordRadius) * 2.0
+
+        // Noch weit vom Ziel → keine Arbeit nötig
+        if let target = autopilotEngine.targetPosition,
+           simd_distance(camF, target) >= passThru { return }
+
+        autopilotEngine.update(
+            cameraPos:      camF,
+            passThruRadius: passThru,
+            maxReach:       Float(settings.harmony.chordTrigger) * 15.0,
+            edges:          allEdges,
+            positions:      buildChordPositionMap()
+        )
+    }
+
+    /// Sichtbare Akkord-Instanz je Name → simd_float3 (für AutopilotEngine)
+    /// Position aus chordAnchorPositions (Phase 3.9.3a) — Sichtbarkeit weiterhin über node.opacity.
+    private func buildChordPositionMap() -> [String: simd_float3] {
+        let entries: [ChordPositionEntry] = chordNodes.compactMap { key, node in
+            guard let name   = chordDataMap[key]?.name,
+                  let anchor = chordAnchorPositions[key] else { return nil }
+            return ChordPositionEntry(key: key, name: name, position: anchor, visible: node.opacity > 0.5)
         }
-        let drift = CGFloat(rng.f(in: 5...13)); let duration = Double(rng.f(in: 5...11))
-        let up   = SCNAction.moveBy(x: 0, y: drift,  z: 0, duration: duration)
-        let down = SCNAction.moveBy(x: 0, y: -drift, z: 0, duration: duration)
-        up.timingMode = .easeInEaseOut; down.timingMode = .easeInEaseOut
-        container.runAction(.repeatForever(.sequence([up, down])))
-        if let outerShell = container.childNodes.first {
-            let rotDur = Double(rng.f(in: 22...42))
-            outerShell.runAction(.repeatForever(
-                .rotateBy(x: CGFloat(rng.f(in: -0.4...0.4)),
-                          y: .pi * 2,
-                          z: CGFloat(rng.f(in: -0.3...0.3)),
-                          duration: rotDur)
-            ))
-        }
-        return container
+        return resolveChordPositionMap(entries: entries)
     }
 
-    // Modus 2: Minimal – rotierende Drahtgitter-Kugel
-    private func makeMelodyCloudMinimal(rng: inout SeededRNG, cr: CGFloat) -> SCNNode {
-        let container = SCNNode()
-        let hue   = Double(rng.f(in: 0.40...0.82))
-        let color = NSColor(calibratedHue: hue, saturation: 0.90, brightness: 1.0, alpha: 1)
-        // Äußere Drahtgitter-Kugel
-        let sphere = SCNSphere(radius: cr); sphere.segmentCount = 12
-        let m = SCNMaterial(); m.lightingModel = .constant; m.fillMode = .lines
-        m.diffuse.contents = color; m.emission.contents = color; m.isDoubleSided = true
-        sphere.materials = [m]
-        let sn = SCNNode(geometry: sphere); container.addChildNode(sn)
-        // Leuchtender Kern
-        let core  = SCNSphere(radius: cr * 0.07); core.segmentCount = 6
-        let cm    = SCNMaterial(); cm.lightingModel = .constant
-        cm.diffuse.contents = color; cm.emission.contents = color; core.materials = [cm]
-        container.addChildNode(SCNNode(geometry: core))
-        // Langsame Rotation
-        let rot = CABasicAnimation(keyPath: "eulerAngles.y")
-        rot.fromValue = 0.0; rot.toValue = Double.pi * 2
-        rot.duration = 8.0 + Double(rng.f(in: 0...4)); rot.repeatCount = .infinity
-        sn.addAnimation(rot, forKey: "spin")
-        // Drift-Bob
-        let drift = CGFloat(rng.f(in: 4...10)); let dur = Double(rng.f(in: 4...9))
-        let up = SCNAction.moveBy(x: 0, y: drift, z: 0, duration: dur)
-        let dn = SCNAction.moveBy(x: 0, y: -drift, z: 0, duration: dur)
-        up.timingMode = .easeInEaseOut; dn.timingMode = .easeInEaseOut
-        container.runAction(.repeatForever(.sequence([up, dn])))
-        return container
-    }
-
-    // Modus 3: C64 – Pixel-Grid aus SCNBox-Blöcken
-    private func makeMelodyCloudC64(rng: inout SeededRNG, cr: CGFloat) -> SCNNode {
-        let container = SCNNode()
-        let palette: [NSColor] = [
-            NSColor(calibratedRed: 0.93, green: 0.93, blue: 0.47, alpha: 1), // Gelb
-            NSColor(calibratedRed: 0.00, green: 0.53, blue: 1.00, alpha: 1), // Hellblau
-            NSColor(calibratedRed: 0.00, green: 0.80, blue: 0.33, alpha: 1), // Grün
-            NSColor(calibratedRed: 0.67, green: 1.00, blue: 0.93, alpha: 1), // Cyan
-            NSColor(calibratedRed: 0.80, green: 0.27, blue: 0.80, alpha: 1), // Lila
-        ]
-        let gridN  = 7
-        let pxSize = cr * 0.28
-        let step   = pxSize + cr * 0.04
-        let offset = -step * CGFloat(gridN - 1) / 2.0
-        for row in 0..<gridN {
-            for col in 0..<gridN {
-                guard rng.i(10) > 2 else { continue }
-                let c   = palette[rng.i(palette.count)]
-                let box = SCNBox(width: pxSize, height: pxSize, length: pxSize * 0.4, chamferRadius: 0)
-                let mat = SCNMaterial(); mat.lightingModel = .constant
-                mat.diffuse.contents = c; mat.emission.contents = c.withAlphaComponent(0.55)
-                box.materials = [mat]
-                let n = SCNNode(geometry: box)
-                n.position = SCNVector3(offset + step * CGFloat(col),
-                                        offset + step * CGFloat(row), 0)
-                container.addChildNode(n)
-            }
-        }
-        // C64-Cursor-Blinken
-        let blink = CAKeyframeAnimation(keyPath: "opacity")
-        blink.values   = [1.0, 1.0, 0.1, 1.0]
-        blink.keyTimes = [0.0, 0.85, 0.90, 1.0]
-        blink.duration = 2.8 + Double(rng.f(in: 0...2)); blink.repeatCount = .infinity
-        container.addAnimation(blink, forKey: "blink")
-        // Drift
-        let drift = CGFloat(rng.f(in: 3...8)); let dur = Double(rng.f(in: 4...8))
-        let up = SCNAction.moveBy(x: 0, y: drift, z: 0, duration: dur)
-        let dn = SCNAction.moveBy(x: 0, y: -drift, z: 0, duration: dur)
-        up.timingMode = .easeInEaseOut; dn.timingMode = .easeInEaseOut
-        container.runAction(.repeatForever(.sequence([up, dn])))
-        return container
-    }
-
-    // Modus 4: Pril – konzentrische Kugelringe (Blüten-Cluster)
-    private func makeMelodyCloudPril(rng: inout SeededRNG, cr: CGFloat) -> SCNNode {
-        let container = SCNNode()
-        let hue = Double(rng.f(in: 0.0...1.0))
-        let layers: [(numP: Int, dist: CGFloat, r: CGFloat, hOff: Double)] = [
-            (8, cr * 0.72, cr * 0.20, 0.00),
-            (6, cr * 0.42, cr * 0.28, 0.15),
-            (4, cr * 0.16, cr * 0.35, 0.30),
-        ]
-        for layer in layers {
-            let h     = (hue + layer.hOff).truncatingRemainder(dividingBy: 1.0)
-            let color = NSColor(calibratedHue: h, saturation: 0.85, brightness: 1.0, alpha: 1)
-            for i in 0..<layer.numP {
-                let a = Double(i) * .pi * 2 / Double(layer.numP)
-                let s = SCNSphere(radius: layer.r); s.segmentCount = 10
-                let m = SCNMaterial(); m.lightingModel = .constant
-                m.diffuse.contents = color; m.emission.contents = color.withAlphaComponent(0.45)
-                s.materials = [m]
-                let n = SCNNode(geometry: s)
-                n.position = SCNVector3(CGFloat(cos(a)) * layer.dist,
-                                        CGFloat(sin(a)) * layer.dist,
-                                        CGFloat(rng.f(in: -Float(cr)*0.12...Float(cr)*0.12)))
-                container.addChildNode(n)
-            }
-        }
-        container.runAction(.repeatForever(.rotateBy(x: 0, y: .pi * 2, z: 0,
-                                                      duration: Double(rng.f(in: 12...22)))))
-        let drift = CGFloat(rng.f(in: 5...12)); let dur = Double(rng.f(in: 5...10))
-        let up = SCNAction.moveBy(x: 0, y: drift, z: 0, duration: dur)
-        let dn = SCNAction.moveBy(x: 0, y: -drift, z: 0, duration: dur)
-        up.timingMode = .easeInEaseOut; dn.timingMode = .easeInEaseOut
-        container.runAction(.repeatForever(.sequence([up, dn])))
-        return container
-    }
-
-    // MARK: – Hilfsfunktionen
-
-    private func addCloudLayer(to node: SCNNode, color: NSColor,
-                               radius: CGFloat, diffA: CGFloat, emitA: CGFloat, seg: Int) {
-        let sphere = SCNSphere(radius: radius)
-        sphere.segmentCount = seg
-        let mat = SCNMaterial()
-        mat.diffuse.contents  = color.withAlphaComponent(diffA)
-        mat.emission.contents = color.withAlphaComponent(emitA)
-        mat.isDoubleSided     = true
-        sphere.materials      = [mat]
-        node.addChildNode(SCNNode(geometry: sphere))
-    }
-
-    private func dist3(_ a: SCNVector3, _ b: SCNVector3) -> CGFloat {
-        let dx = a.x - b.x; let dy = a.y - b.y; let dz = a.z - b.z
-        return sqrt(dx*dx + dy*dy + dz*dz)
-    }
-
-    private func noteNameStr(_ midi: Int) -> String {
-        let names = ["C","Db","D","Eb","E","F","F#","G","Ab","A","Bb","B"]
-        let octave = midi / 12 - 1
-        return "\(names[((midi % 12) + 12) % 12])\(octave)"
-    }
-
-    private func chordColor(for name: String) -> NSColor {
-        switch AppSettings.shared.render.chordColorMode {
-        case 0:  return chordColorFifths(for: name)
-        default: return chordColorQuality(for: name)
-        }
-    }
-
-    // ── Modus 1: Qualitäts-Farben (vivid, nach Akkordtyp) ────────────────
-    private func chordColorQuality(for name: String) -> NSColor {
-        let sfx = chordSuffix(name)
-        // Reihenfolge wichtig: spezifischste Suffixe zuerst
-        if sfx == "maj9"                            { return .init(calibratedHue: 0.130, saturation: 0.85, brightness: 1.0, alpha: 1) } // weiches Gold
-        if sfx.contains("maj7")                    { return .init(calibratedHue: 0.140, saturation: 1.00, brightness: 1.0, alpha: 1) } // Gold
-        if sfx.contains("m7b5") || sfx.contains("ø") { return .init(calibratedHue: 0.780, saturation: 1.00, brightness: 0.90, alpha: 1) } // Violett
-        if sfx == "m9"                              { return .init(calibratedHue: 0.640, saturation: 0.90, brightness: 0.90, alpha: 1) } // Tiefblau
-        if sfx.contains("m7")                      { return .init(calibratedHue: 0.620, saturation: 0.85, brightness: 1.00, alpha: 1) } // Elektrisch Blau
-        if sfx.contains("dim7") || sfx == "°7"     { return .init(calibratedHue: 0.020, saturation: 1.00, brightness: 0.72, alpha: 1) } // Dunkelrot
-        if sfx.contains("dim")  || sfx == "°"      { return .init(calibratedHue: 0.000, saturation: 0.85, brightness: 0.62, alpha: 1) } // Scharlach
-        if sfx.contains("aug")  || sfx.hasSuffix("+") { return .init(calibratedHue: 0.510, saturation: 1.00, brightness: 1.00, alpha: 1) } // Cyan
-        if sfx.contains("sus")                     { return .init(calibratedHue: 0.240, saturation: 0.90, brightness: 1.00, alpha: 1) } // Gelbgrün
-        if sfx.contains("6")                       { return .init(calibratedHue: 0.380, saturation: 0.85, brightness: 1.00, alpha: 1) } // Smaragd
-        if sfx == "9"  || sfx.contains("13")       { return .init(calibratedHue: 0.060, saturation: 1.00, brightness: 1.00, alpha: 1) } // Rotoran.
-        if sfx == "7"  || sfx.hasSuffix("7")       { return .init(calibratedHue: 0.076, saturation: 1.00, brightness: 1.00, alpha: 1) } // Orange
-        if sfx.hasSuffix("m")                      { return .init(calibratedHue: 0.675, saturation: 0.80, brightness: 0.85, alpha: 1) } // Indigo
-        return .init(calibratedHue: 0.08, saturation: 0.12, brightness: 1.0, alpha: 1)  // Warm-Weiß (Major)
-    }
-
-    // ── Modus 0: Quintenzirkel-Farben (Grundton → Hue, Typ → Helligkeit) ─
-    private func chordColorFifths(for name: String) -> NSColor {
-        let chroma = chordChroma(name)
-        let sfx    = chordSuffix(name)
-        // C G D A E B F# Db Ab Eb Bb F → Positionen 0…11 im Quintenzirkel
-        let order: [Int] = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5]
-        let pos = order.firstIndex(of: ((chroma % 12) + 12) % 12) ?? 0
-        let hue = Double(pos) / 12.0
-        let (sat, bri): (Double, Double) = {
-            if sfx.contains("maj7") || sfx.contains("maj9") { return (0.85, 1.00) }
-            if sfx.contains("m7b5") || sfx.contains("ø")    { return (1.00, 0.62) }
-            if sfx.contains("m7")   || sfx.contains("m9")   { return (0.88, 0.78) }
-            if sfx.contains("dim")                           { return (0.95, 0.50) }
-            if sfx.hasSuffix("7") || sfx.contains("9")      { return (1.00, 0.95) }
-            return (0.70, 0.92)
-        }()
-        return NSColor(calibratedHue: hue, saturation: sat, brightness: bri, alpha: 1)
-    }
 }

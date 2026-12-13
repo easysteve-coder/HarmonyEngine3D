@@ -41,6 +41,8 @@ struct OfflineSynthEvent {
     enum Kind {
         case noteOn(note: UInt8, velocity: UInt8)
         case noteOff(note: UInt8)
+        /// Nur im geplanten Modus: sofortiges Off in Ring-Reihenfolge (R8-2b).
+        case noteOffNow(note: UInt8)
         case allNotesOff
         case paramUpdate(SynthParams)
     }
@@ -112,7 +114,10 @@ enum OfflineSynthHarness {
                         params: SynthParams = .defaults,
                         events: [OfflineSynthEvent],
                         maximumFrameCount: AVAudioFrameCount = 4096,
-                        withSpaceSend: Bool = false) throws -> OfflineRenderResult {
+                        withSpaceSend: Bool = false,
+                        scheduled: Bool = false,
+                        scheduleCapacity: Int = EventSchedule.defaultCapacity,
+                        inspect: ((SynthNode) -> Void)? = nil) throws -> OfflineRenderResult {
 
         guard totalFrames > 0 else {
             return OfflineRenderResult(sampleRate: sampleRate, frameCount: 0, left: [], right: [])
@@ -126,10 +131,10 @@ enum OfflineSynthHarness {
         }
 
         // ── Echter Produktpfad: SynthNode.prepare() baut den echten AVAudioSourceNode ──
-        let spaceSendBus: SpaceSendBus? = withSpaceSend ? SpaceSendBus() : nil
+        let spaceSendBus: SpaceSendBus? = withSpaceSend ? SpaceSendBus(laneCount: 1) : nil
 
-        let synth = SynthNode()
-        synth.prepare(sampleRate: sampleRate, params: params, spaceSendBus: spaceSendBus)
+        let synth = SynthNode(scheduleCapacity: scheduleCapacity)
+        synth.prepare(sampleRate: sampleRate, params: params, spaceSendBus: spaceSendBus?.lane(0))
 
         let engine = AVAudioEngine()
         engine.attach(synth.sourceNode)
@@ -181,7 +186,7 @@ enum OfflineSynthHarness {
         func apply(_ event: OfflineSynthEvent) {
             switch event.kind {
             case .noteOn(let note, let velocity): synth.noteOn(note: note, velocity: velocity)
-            case .noteOff(let note):               synth.noteOff(note: note)
+            case .noteOff(let note), .noteOffNow(let note): synth.noteOff(note: note)
             case .allNotesOff:                     synth.allNotesOff()
             case .paramUpdate(let newParams):      synth.updateParams(newParams)
             }
@@ -210,6 +215,49 @@ enum OfflineSynthHarness {
             }
         }
 
+        // R8-2b: geplante Noten (noteOn/noteOff mit Fälligkeit = atFrame) gehen
+        // VOR dem Render in Deklarationsreihenfolge (= Ring-Reihenfolge eines
+        // Produzenten) in den Ring; die Offline-Sampelzeit beginnt bei 0.
+        // Sofortige Ereignisse (noteOffNow, allNotesOff) schiebt der Prüfstand
+        // erst ein, wenn der Render ihre Frame-Position erreicht hat — dann
+        // liegen die geplanten schon in der Warteliste des SynthNode.
+        // Epoche 1 (erster Offline-Block); Anschlag-IDs: jedes On eine neue,
+        // jedes Off die des letzten Ons derselben Taste (Deklarationsfolge) —
+        // auch ein sofortiges (wie das Notenbuch, R8-2c).
+        if scheduled {
+            var immediate: [(event: OfflineSynthEvent, strike: UInt32)] = []
+            var nextStrike: UInt32 = 1
+            var strikeOf = [UInt8: UInt32]()
+            for event in events {
+                switch event.kind {
+                case .noteOn(let note, let velocity):
+                    strikeOf[note] = nextStrike
+                    synth.noteOn(note: note, velocity: velocity, due: Int64(event.atFrame), epoch: 1, strike: nextStrike)
+                    nextStrike += 1
+                case .noteOff(let note):
+                    synth.noteOff(note: note, due: Int64(event.atFrame), epoch: 1, strike: strikeOf[note] ?? 0)
+                case .noteOffNow(let note):
+                    immediate.append((event, strikeOf[note] ?? 0))
+                case .allNotesOff:
+                    immediate.append((event, 0))
+                case .paramUpdate:
+                    preconditionFailure("geplant nur Noten und Notaus")
+                }
+            }
+            var frame = 0
+            for (event, strike) in immediate.sorted(by: { $0.event.atFrame < $1.event.atFrame }) {
+                if event.atFrame > frame { try renderChunk(event.atFrame - frame); frame = event.atFrame }
+                switch event.kind {
+                case .noteOffNow(let note): synth.noteOff(note: note, strike: strike)
+                case .allNotesOff:          synth.allNotesOff()
+                default:                    break
+                }
+            }
+            if totalFrames > frame { try renderChunk(totalFrames - frame) }
+            inspect?(synth)
+            return OfflineRenderResult(sampleRate: sampleRate, frameCount: left.count, left: left, right: right)
+        }
+
         var currentFrame = 0
         var eventIndex = 0
         while currentFrame < totalFrames {
@@ -229,6 +277,7 @@ enum OfflineSynthHarness {
             currentFrame = nextBoundary
         }
 
+        inspect?(synth)
         return OfflineRenderResult(sampleRate: sampleRate, frameCount: left.count, left: left, right: right)
     }
 }

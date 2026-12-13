@@ -75,11 +75,16 @@ struct ChunkLogic {
 
     /// Sortiert ChunkCoords nach Manhattan-Distanz vom Zentrum (nächste zuerst).
     /// Entspricht dem newCoords.sorted-Block in updateChunks.
+    /// Nächster zuerst; bei gleichem Abstand fest nach (x, y, z). Ohne diesen
+    /// Gleichstandsbrecher folgte die Reihenfolge der Hash-Reihenfolge des
+    /// `Set` (je Prozess verschieden) — und weil die Akkordwahl eines Chunks
+    /// vom beim Laden aktiven Akkord abhängt, wich die Welt bei gleichem Seed
+    /// und gleichem Flugweg zwischen zwei App-Starts ab (R8-1).
     func sortedByDistance(from center: ChunkCoord, coords: [ChunkCoord]) -> [ChunkCoord] {
-        coords.sorted {
-            abs($0.x - center.x) + abs($0.y - center.y) + abs($0.z - center.z) <
-            abs($1.x - center.x) + abs($1.y - center.y) + abs($1.z - center.z)
+        func key(_ c: ChunkCoord) -> (Int, Int, Int, Int) {
+            (abs(c.x - center.x) + abs(c.y - center.y) + abs(c.z - center.z), c.x, c.y, c.z)
         }
+        return coords.sorted { key($0) < key($1) }
     }
 
     // MARK: – Deterministik

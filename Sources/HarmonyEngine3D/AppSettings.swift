@@ -1,6 +1,8 @@
 import Foundation
 import Combine
 import CoreGraphics
+import HarmonyTime
+import HarmonyShared
 
 // MARK: – Sub-Config-Strukturen
 //
@@ -43,6 +45,13 @@ struct MIDIConfig {
     var rotationEnabled:  Bool   = false
     var rotationCC:       Int    = 73
     var sensorMidiChannel: Int   = 4
+    // Raster für Akkorde (CH0) und Bass (CH1), R8-2c. `off` = sofort (wie bisher).
+    var quantizeGrid:     QuantizeGrid = .off
+    var transportBPM:     Double = 120
+    /// MIDI-Clock (Start/24 ppq/Stopp) des Rasters an „HarmonyEngine3D Output“.
+    var sendMIDIClock:    Bool   = false
+    /// Tempo einer eingehenden MIDI-Clock folgen (MIDI-Eingang).
+    var followMIDIClock:  Bool   = false
 }
 
 // ── Darstellung (SceneKit-Renderer) ──────────────────────────────────────
@@ -122,8 +131,8 @@ struct HarmonicMagnetSettings {
 /// Persistierter Output-Modus. Wirkt ab nächstem App-Start.
 /// Auswahl findet ausschließlich in AppModel.makeAudioOutput() statt.
 enum OutputMode: Int {
-    case midi          = 0   // CoreMIDI Virtual Output (Standard)
-    case internalAudio = 1   // AVAudioUnitSampler, macOS-lokal
+    case midi          = 0   // CoreMIDI Virtual Output
+    case internalAudio = 1   // eigener Synth + Kanalzüge (Standard seit 3.14.0)
 }
 
 /// Effekt- und Lautstärkekonfiguration eines Audio-Kanals.
@@ -240,7 +249,7 @@ extension ChannelFXConfig {
 extension ChannelFXConfig: Equatable {}
 
 struct AudioConfig {
-    var outputMode:    OutputMode = .midi
+    var outputMode:    OutputMode = .internalAudio   // Kanalzüge/Plugins nur hier
     // Stimmtyp des internen Synths (W-03b1). Global, nicht pro Kanal: es ist
     // ein Instrument mit vier Kanaelen, kein Rack aus vier Instrumenten.
     //
@@ -279,11 +288,14 @@ final class AppSettings: ObservableObject {
     private static let ud = UserDefaults.standard
     private var saveCancellable: AnyCancellable?
 
-    @Published var flight         = FlightConfig()
-    @Published var midi           = MIDIConfig()
-    @Published var render         = RenderConfig()
-    @Published var harmony        = HarmonyConfig()
-    @Published var harmonicMagnet = HarmonicMagnetSettings()
+    // Die fünf Gruppen, die auch außerhalb von Main gelesen werden,
+    // veröffentlichen nach jedem Schreiben eine neue `SettingsSnapshot`
+    // (didSet = nach dem Speichern; R8-0a, siehe SettingsSnapshot.swift).
+    @Published var flight         = FlightConfig()           { didSet { publishSnapshot() } }
+    @Published var midi           = MIDIConfig()             { didSet { publishSnapshot() } }
+    @Published var render         = RenderConfig()           { didSet { publishSnapshot() } }
+    @Published var harmony        = HarmonyConfig()          { didSet { publishSnapshot() } }
+    @Published var harmonicMagnet = HarmonicMagnetSettings() { didSet { publishSnapshot() } }
     @Published var worldSelection = RuntimeWorldSelection()
     @Published var audio          = AudioConfig()
     // MIDI-Eingang (Runde 073 / W-04) — bewusst getrennt von `midi` oben:
@@ -298,8 +310,24 @@ final class AppSettings: ObservableObject {
         didSet { Self.ud.set(language.rawValue, forKey: K.language) }
     }
 
+    /// Thread-sichere Kopie der Einstellungen für Render-Thread, Gamepad- und
+    /// Output-Pfade (R8-0a). Einzige Lesestelle außerhalb von Main.
+    let snapshotMailbox = SettingsMailbox()
+
+    /// Kurzform für `snapshotMailbox.current()`; von jedem Thread aufrufbar.
+    func currentSnapshot() -> SettingsSnapshot { snapshotMailbox.current() }
+
+    private func publishSnapshot() {
+        assert(Thread.isMainThread, "AppSettings nur auf Main schreiben (R8-0a)")
+        snapshotMailbox.publish(SettingsSnapshot(
+            flight: flight, midi: midi, render: render, harmony: harmony,
+            harmonicMagnet: harmonicMagnet
+        ))
+    }
+
     private init() {
         load()
+        publishSnapshot()   // load() setzt die Gruppen im init — Observer feuern dort nicht verlässlich
         saveCancellable = objectWillChange
             .debounce(for: .milliseconds(500), scheduler: DispatchQueue.main)
             .sink { [weak self] in self?.save() }
@@ -319,6 +347,9 @@ final class AppSettings: ObservableObject {
         static let melodyVel    = "he3d.melodyVel";   static let melodyTempo  = "he3d.melodyTempo"
         static let chordOct     = "he3d.chordOct";    static let bassOct      = "he3d.bassOct"
         static let bassHold     = "he3d.bassHold"
+        static let quantizeGrid = "he3d.quantizeGrid"; static let transportBPM = "he3d.transportBPM"
+        static let sendMIDIClock = "he3d.sendMIDIClock"
+        static let followMIDIClock = "he3d.followMIDIClock"
         static let sensorEnabled  = "he3d.sensorEnabled"
         static let gyroEnabled    = "he3d.gyroEnabled"; static let gyroRollCC   = "he3d.gyroRollCC"
         static let gyroPitchCC    = "he3d.gyroPitchCC"; static let gyroSens     = "he3d.gyroSens"
@@ -410,6 +441,10 @@ final class AppSettings: ObservableObject {
         midi.chordOctaveShift = i(K.chordOct,  0)
         midi.bassOctaveShift  = i(K.bassOct,   0)
         midi.bassHoldMode     = b(K.bassHold,  false)
+        midi.quantizeGrid     = QuantizeGrid(rawValue: ud.string(forKey: K.quantizeGrid) ?? "") ?? .off
+        midi.transportBPM     = min(240, max(40, d(K.transportBPM, 120)))
+        midi.sendMIDIClock    = b(K.sendMIDIClock, false)
+        midi.followMIDIClock  = b(K.followMIDIClock, false)
         midi.sensorEnabled    = b(K.sensorEnabled,  false)
         midi.gyroEnabled      = b(K.gyroEnabled,    true)
         midi.gyroRollCC       = i(K.gyroRollCC,     74)
@@ -441,7 +476,8 @@ final class AppSettings: ObservableObject {
         harmony.keyCenter     = i(K.keyCenter,     -1)
         harmony.voiceLeadingEnabled = b(K.voiceLead, true)
         harmony.energyLevel   = d(K.energy,        0.35)
-        harmony.networkIndex  = i(K.netIndex,      0)
+        // Altwerte (negativ/zu groß) einmal beim Laden auf die Liste begrenzen.
+        harmony.networkIndex  = NetworkParser.clampedIndex(i(K.netIndex, 0))
 
         harmonicMagnet.isEnabled  = b(K.harmMagnetEnabled,    true)
         harmonicMagnet.intensity  = d(K.harmMagnetIntensity,  1.0)
@@ -459,7 +495,7 @@ final class AppSettings: ObservableObject {
         if let raw = ud.string(forKey: K.worldExternalMapFileName), !raw.isEmpty {
             worldSelection.externalMapFileName = raw
         }
-        audio.outputMode  = OutputMode(rawValue: i(K.outputMode, 0)) ?? .midi
+        audio.outputMode  = OutputMode(rawValue: i(K.outputMode, OutputMode.internalAudio.rawValue)) ?? .internalAudio
         // Fallback = Produkt-Default (W-03b2). Ein bereits persistierter Wert
         // gewinnt weiterhin: wer bewusst auf "Klassisch" gestellt hat,
         // bekommt durch den Default-Wechsel nicht ungefragt eine andere
@@ -559,6 +595,10 @@ final class AppSettings: ObservableObject {
         ud.set(midi.bassVelocity,     forKey: K.bassVel)
         ud.set(midi.melodyVelMax,     forKey: K.melodyVel)
         ud.set(midi.melodyTempo,      forKey: K.melodyTempo)
+        ud.set(midi.quantizeGrid.rawValue, forKey: K.quantizeGrid)
+        ud.set(midi.transportBPM,     forKey: K.transportBPM)
+        ud.set(midi.sendMIDIClock,    forKey: K.sendMIDIClock)
+        ud.set(midi.followMIDIClock,  forKey: K.followMIDIClock)
         ud.set(midi.chordOctaveShift, forKey: K.chordOct)
         ud.set(midi.bassOctaveShift,  forKey: K.bassOct)
         ud.set(midi.bassHoldMode,     forKey: K.bassHold)
@@ -599,7 +639,9 @@ final class AppSettings: ObservableObject {
         ud.set(harmonicMagnet.intensity,  forKey: K.harmMagnetIntensity)
         ud.set(harmonicMagnet.rangeScale, forKey: K.harmMagnetRangeScale)
 
-        ud.set(worldSelection.mode.rawValue,          forKey: K.worldMode)
+        // Projektkarte ist nicht gespeichert (siehe `usesProjectMap`): Explore.
+        ud.set(worldSelection.usesProjectMap ? RuntimeWorldMode.explore.rawValue : worldSelection.mode.rawValue,
+               forKey: K.worldMode)
         ud.set(worldSelection.harmonyWebMap.rawValue, forKey: K.worldHarmonyWebMap)
         ud.set(worldSelection.harmonyWebLayer,        forKey: K.worldHarmonyWebLayer)
         ud.set(worldSelection.externalMapFileName ?? "", forKey: K.worldExternalMapFileName)

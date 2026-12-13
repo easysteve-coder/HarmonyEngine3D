@@ -100,10 +100,7 @@ struct HarmonicRadarView: View {
         .padding(.vertical, 9)
         .background(RadarStyle.headerBg)
         .clipShape(
-            UnevenRoundedRectangle(
-                topLeadingRadius: 10, bottomLeadingRadius: 0,
-                bottomTrailingRadius: 0, topTrailingRadius: 10
-            )
+            TopRoundedRectangle(radius: 10)
         )
     }
 

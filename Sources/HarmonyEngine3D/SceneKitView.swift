@@ -16,14 +16,24 @@ struct SceneKitView: NSViewRepresentable {
         view.backgroundColor            = NSColor(calibratedRed: 0.02, green: 0.02, blue: 0.08, alpha: 1)
         view.antialiasingMode           = .multisampling4X
         view.autoenablesDefaultLighting = false
-        view.showsStatistics            = false
-        view.isPlaying                  = true
+        // Bildrate/Frame-Zeit einblenden: HE3D_STATS=1 (Leistungsprobe, z. B. Intel-iMac).
+        view.showsStatistics            = ProcessInfo.processInfo.environment["HE3D_STATS"] != nil
+        // Erst Treiber werden, dann abspielen: ab hier schreibt nur noch
+        // dieser Coordinator die gemeinsame Szene fort (R8-0a).
+        context.coordinator.becomeFrameDriver()
         view.delegate                   = context.coordinator
+        view.isPlaying                  = true
         view.flightController           = flightController
         return view
     }
 
     func updateNSView(_ nsView: FlightSCNView, context: Context) {}
+
+    static func dismantleNSView(_ nsView: FlightSCNView, coordinator: Coordinator) {
+        nsView.isPlaying = false
+        nsView.delegate  = nil
+        coordinator.resignFrameDriver()
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(scene: scene, flightController: flightController, targetingModel: targetingModel)
@@ -63,7 +73,31 @@ struct SceneKitView: NSViewRepresentable {
             self.targetingModel   = targetingModel
         }
 
+        // ── Genau ein Frame-Treiber pro Szene (R8-0a) ────────────────────
+        // AppModel teilt Szene, FlightController und Targeting mit jeder View.
+        // Eine zweite oder abgelöste View hätte sonst einen eigenen SceneKit-
+        // Takt für dieselbe Welt (Trigger doppelt, FlightState doppelt
+        // integriert, Frame-Kopie mitten im fremden Frame ersetzt). Die Szene
+        // lässt nur den zuletzt angemeldeten Coordinator fortschreiben.
+        // Main schreibt (an-/abmelden), der Render-Thread liest: gesperrt.
+        private let driverID = LockedValue<UUID?>(nil)
+
+        func becomeFrameDriver() { driverID.set(scene.registerFrameDriver()) }
+
+        func resignFrameDriver() {
+            if let id = driverID.get() { scene.releaseFrameDriver(id) }
+            driverID.set(nil)
+        }
+
         func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
+            guard let id = driverID.get() else { return }
+            scene.runFrame(driver: id) { renderFrame(renderer, time: time) }
+        }
+
+        private func renderFrame(_ renderer: SCNSceneRenderer, time: TimeInterval) {
+            // Eine Einstellungskopie für den ganzen Frame (R8-0a).
+            scene.beginFrame()
+
             let delta = lastTime == 0 ? 0.016 : Float(time - lastTime)
             lastTime  = time
             let dt    = min(delta, 0.1)
@@ -86,7 +120,8 @@ struct SceneKitView: NSViewRepresentable {
                 autopilotTarget:         scene.autopilotEngine.targetPosition,
                 harmonicMagnetInfluence: scene.magnetInfluence,
                 magnetTarget:            latestMagnetTarget,
-                autopilotNextChordName:  scene.autopilotNextChordName
+                autopilotNextChordName:  scene.autopilotNextChordName,
+                settings:                scene.settings
             )
 
             // ── FlightState → Kamera-Transform ───────────────────────────────
@@ -129,7 +164,10 @@ struct SceneKitView: NSViewRepresentable {
             viewSizeLock.unlock()
             let viewH              = Float(viewSize.height)
             let autopilotTargetPos = scene.autopilotEngine.targetPosition
-            var targets: [ScreenTarget] = []
+            var targets: [ScreenTarget] = []   // Kandidaten; angezeigt wird einer
+            // Klangkugel trägt den Namen selbst (Frame-Kopie der Einstellungen).
+            let render = scene.settings.render
+            let overlayShowsNames = render.easterTheme || render.chordVisualMode != 5
             var nearestDist: Float = .infinity
             var nearestPos:  simd_float3? = nil
 
@@ -165,7 +203,8 @@ struct SceneKitView: NSViewRepresentable {
                     name:              displayName,
                     screenPos:         CGPoint(x: screenX, y: screenY),
                     distance:          dist,
-                    isAutopilotTarget: isAutopilot
+                    isAutopilotTarget: isAutopilot,
+                    showsName:         overlayShowsNames
                 ))
 
                 // Nächsten Akkord für Magnet tracken
@@ -175,9 +214,9 @@ struct SceneKitView: NSViewRepresentable {
                 }
             }
 
-            // Nach Distanz sortieren, maximal 15 anzeigen
-            targets.sort { $0.distance < $1.distance }
-            let trimmed = Array(targets.prefix(15))
+            // Genau ein Fadenkreuz: das angepeilte Ziel (Autopilot, sonst
+            // das nächste = Magnetziel).
+            let trimmed = TargetSelection.primary(targets).map { [$0] } ?? []
 
             // Render-Thread-lokal, kein Dispatch nötig – wird direkt im nächsten
             // update(...)-Aufruf verwendet (Runde 024 / E-04). Nur targetingModel
@@ -185,6 +224,8 @@ struct SceneKitView: NSViewRepresentable {
             latestMagnetTarget = nearestPos
 
             DispatchQueue.main.async {
+                // Job einer stillgelegten Welt (Weltwechsel): verwerfen.
+                guard !self.scene.isRetired else { return }
                 self.targetingModel.targets = trimmed
             }
         }
@@ -201,10 +242,17 @@ final class FlightSCNView: SCNView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        DispatchQueue.main.async {
+        DispatchQueue.main.async { [weak self] in
+            // Abgebaute Ansicht (Weltwechsel): nichts tun.
+            guard let self, let window = self.window else { return }
+            // Austausch im schon aktiven Weltfenster: nur die Tastatur übernehmen.
+            if window.isKeyWindow { window.makeFirstResponder(self); return }
+            // Ein anderes Fenster (z. B. Einstellungen) hat den Fokus: nicht
+            // stehlen. Nur ohne aktives Fenster (App-Start) nach vorn holen.
+            guard NSApp.keyWindow == nil else { return }
             NSApp.activate(ignoringOtherApps: true)
-            self.window?.makeKeyAndOrderFront(nil)
-            self.window?.makeFirstResponder(self)
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(self)
         }
     }
 

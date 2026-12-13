@@ -12,7 +12,7 @@
 > „V1-Integrationsstand" widersprechen — der Abschnitt direkt unter
 > „Projektziel" ist die aktuelle, autoritative Kurzfassung des Iststands.
 > Für die Zielarchitektur und die operative Rev.-7-Slice-Reihenfolge gelten
-> weiterhin `ARCHITECTURE_REVIEW_2026-07-26.md` und der Anfang von
+> weiterhin `docs/archiv/ARCHITECTURE_REVIEW_2026-07-26.md` und der Anfang von
 > `ROADMAP.md`. Eine vollständige Neufassung dieses gesamten Dokuments ist
 > weiterhin nicht Teil von V-03 (gezielte Synchronisierung, keine
 > Neuerfindung) — siehe `README.md` für den aktuellen Setup-/Start-Weg.
@@ -30,7 +30,7 @@ macOS-Instrument für Live-Performance (Mainstage): Der Spieler fliegt durch ein
 > Diese Kurzfassung beschreibt den tatsächlichen aktuellen Produktpfad und
 > ersetzt für die hier genannten Punkte ältere, abweichende Aussagen weiter
 > unten in diesem Dokument. Sie ist bewusst knapp gehalten — Details stehen
-> in den jeweiligen Quelldateien und in `ARCHITECTURE_REVIEW_2026-07-26.md`.
+> in den jeweiligen Quelldateien und in `docs/archiv/ARCHITECTURE_REVIEW_2026-07-26.md`.
 
 ### SPM-Targets (Ist-Stand)
 
@@ -70,8 +70,12 @@ Alle drei Map-Quellen laufen über denselben Pfad in `WorldSession` hinein:
   Default-Produktpfad automatisch und nicht-destruktiv angelegt.
   `RuntimeMapImportStore` ist reine Datei-/Codec-Schicht (nur `Foundation`
   + `HarmonyShared`), kein SceneKit, kein `AppSettings`-Zugriff.
-- **Explore** (Default) nutzt weiterhin `NetworkParser`/`network_wholetone.txt`
-  außerhalb von `WorldSession` — unverändert seit vor E-01.
+- **Explore** (Default) lädt seit R8-1c (3.11.0) ebenfalls HarmonyMaps
+  (`maps/explore-*.json`, Layer `explore`) über die eine Ladegrenze
+  `NetworkParser.load(index:)` → `HarmonyMapLoader` → `toChordNetwork`;
+  Projektion (Chunks, Energie-Gewichtung, Sonderaufstellungen) unverändert,
+  außerhalb von `WorldSession`. `.txt` nur noch für Nutzernetze
+  (`Application Support/Harmony2D/networks`) und den DesignerKit-Legacy-Modus.
 
 `AppModel.effectiveHarmonyWebRequest(envOverride:selection:)` entscheidet
 pro Start, welche Quelle geladen wird (`isExternal`-Flag steuert
@@ -99,11 +103,38 @@ geleert werden kann. Musikalische Live-Entscheidungen (`MelodyEngine`,
 
 ### Audio-/MIDI-Grenze
 
-- `AudioOutput`-Protokoll (`noteOn`/`noteOff`/`allNotesOff`/`applyFXConfig`)
+- **Notenbuch (`NoteLedger`, R8-0b):** einziger Aufrufer der Noten-Methoden
+  des `AudioOutput`. Szene (`port(.scene)`), Gamepad (`port(.gamepad)`) und
+  beide MIDI-Eingangswege buchen mit Besitzer (Quelle + Spur; Spur = MIDI-
+  Originalkanal). Je Taste höchstens ein offenes On am Ausgang: erstes On →
+  On, Neuanschlag einer klingenden Taste → Off+On, letzter Besitzer lässt los
+  → Off. Eine Quelle beendet nie die Note eines anderen Besitzers. Panic
+  (△, UI-Knopf) ist ein Schnitt unter einem Lock: `AudioOutput.panic(heldNotes:)`
+  (interner Synth: All-Off; MIDI: Hold/Sostenuto aus, gezielte Offs, CC 123).
+App-Ende:
+  `shutdown()` (Panic, danach keine neuen Noten). Grenzen: die Szene ist ein
+  Besitzer (zwei Portale gleicher Tonhöhe unterscheidet nur sie selbst); das
+  virtuelle Ziel kennt keinen Absender.
+- **Audio-Ring (`NoteEventQueue`, R8-0c):** SPSC-Ring, 256 Ereignisse,
+  fortlaufende 64-Bit-Zähler in atomaren Zellen (`HarmonyAtomics`, C,
+  Acquire/Release; `Synchronization.Atomic` bräuchte macOS 15). Notaus ist
+  eine **Schnittmarke** außerhalb des Rings: der Renderpfad überspringt die
+  Noten davor (Parameter gelten weiter) und legt dann alle Stimmen in
+  Release — kann nicht verloren gehen. Ein Note-Off ohne Platz im Ring wird
+  zum Schnitt des Kanals hochgestuft (gröber, nie hängend). Ein Note-On oder
+  Parameter-Update ohne Platz entfällt und wird gezählt.
+- `AudioOutput`-Protokoll (`noteOn`/`noteOff`/`allNotesOff`/`panic`/`applyFXConfig`)
   mit zwei Implementierungen: `MIDIManager` (CoreMIDI Virtual Output) und
   `AudioEngine` (interner VA-Synth, 4 unabhängige `AVAudioEngine`-Kanäle).
   Auswahl über `AppSettings.audio.outputMode`, wirkt einmalig beim
   App-Start (`AppModel.makeAudioOutput()`), kein Live-Umschalten.
+- MIDI-Ausgang gemeinsam (R8-1d): Modul `HarmonyMIDI` = virtuelle Quelle
+  (`VirtualMIDISource`, Status geprüft, Zeitstempel „jetzt“) und
+  Kodierung (`MIDIMessage`, Sensor-CC-Sperre 0–119). Notenbesitz bleibt beim
+  Aufrufer: App über `NoteLedger` (Bytes synchron unter dessen Lock),
+  DesignerKit über `DesignerNoteBook` (Main-Actor; Besitzer Akkord /
+  Akkordton je Anschlag / Button-ID, Haltepedale, Kanalmodus-CCs). Designer:
+  ein Fenster, Clock auf serieller Queue mit Generation, Notaus ≠ Beenden.
 - `MIDIManager.shared` ist ausschließlich in `OutputCoordinator` und
   `AppModel` erlaubt; `FlightController`/`GamepadController` dürfen
   `sendCC` direkt für Sensor-Telemetrie nutzen (dokumentierte Ausnahme,
@@ -123,16 +154,16 @@ geleert werden kann. Musikalische Live-Entscheidungen (`MelodyEngine`,
 Seit W-04 ist die MIDI-Grenze zweiseitig. Der Eingang liegt in zwei Dateien:
 
 - `MIDIInputRouting.swift` — CoreMIDI-frei: UMP-Dekodierung, Kanal-Politik,
-  Quellenfilter/-auflösung, Notenbuchführung, Router auf `AudioOutput`,
+  Quellenfilter/-auflösung, Router auf das Notenbuch (`NoteLedger`),
   CC-Register. Vollständig ohne Gerät testbar.
 - `MIDIInputManager.swift` — CoreMIDI: virtuelles Ziel
   „HarmonyEngine3D Input", Eingangsport plus Verbindung zu einer wählbaren
   externen Quelle, Gerätelistung, Reaktion auf An-/Abstecken. Eigener
   MIDI-Client; der Ausgang (`MIDIManager`) bleibt unberührt.
 
-**Der Eingang ist ausschließlich ein weiterer `AudioOutput`-Aufrufer.** Er
-schreibt nie selbst in eine `NoteEventQueue`. Bei `AudioEngine` legt jede
-`AudioOutput`-Methode den Aufruf auf `commandQueue`; erst deren
+**Der Eingang bucht ausschließlich im Notenbuch** (R8-0b), das den
+`AudioOutput` ruft. Er schreibt nie selbst in eine `NoteEventQueue`. Bei
+`AudioEngine` legt jede `AudioOutput`-Methode den Aufruf auf `commandQueue`; erst deren
 Worker-Thread ruft `push()`. Der CoreMIDI-Thread wird dadurch kein zweiter
 Producer, und der SPSC-Vertrag der Queue bleibt wörtlich unverändert (die
 Verletzung dieses Vertrags war der F-02-Fehler). Preis dieses Weges: ein
@@ -145,20 +176,22 @@ Die App verwendet die UMP-Variante der CoreMIDI-Empfangs-APIs
 macOS 11 deprecated. CoreMIDI löst dabei den Running Status auf; jedes
 UMP-Wort trägt ein vollständiges Statusbyte.
 
-**On-Off-Symmetrie extern gestarteter Noten.** Buchung im Notenbuch und der
-zugehörige `AudioOutput`-Aufruf liegen in derselben kritischen Sektion.
-Getrennt wären sie ein echter Race: CoreMIDI-Thread bucht, Main Thread
-räumt auf und sendet `noteOff`, CoreMIDI-Thread sendet erst danach sein
-`noteOn` — beide reihen in dieser Reihenfolge bei `commandQueue` ein und die
-Note hinge für immer. Beim Trennen einer Quelle wird der Quellweg im selben
-Atemzug gesperrt, in dem aufgeräumt wird; anschließend erst löst der Manager
-die CoreMIDI-Verbindung. Ein `noteOn` wird dadurch entweder vollständig
-gebucht und ausgegeben, oder verworfen, bevor es klingt — ein drittes
-Zeitfenster gibt es nicht.
+**On-Off-Symmetrie extern gestarteter Noten.** Gültigkeitsprüfung des Wegs
+und Buchung liegen unter dem Router-Lock, das Notenbuch ruft den Ausgang
+unter seinem Lock (Reihenfolge Router → Notenbuch → Ausgang). Jeder Weg hat
+genau eine gültige Marke (0 = geschlossen): das virtuelle Ziel eine neue bei
+jedem Einschalten, vom Manager beim Eintritt in den Callback übernommen; die
+externe Quelle eine je Verbindung, als RefCon durch CoreMIDI gereicht.
+Schließen macht den Weg ungültig und löst seine Noten im selben Lock;
+Nachrichten mit alter Marke — Noten, Offs und Control Changes — werden
+verworfen. Erst danach löst der Manager die
+CoreMIDI-Verbindung, außerhalb der Locks.
 
-Die Buchführung ist **pro Eingangsweg getrennt** (virtuelles Ziel /
-externe Quelle). Ein gemeinsames Buch würde beim Abziehen eines Keyboards
-auch die Noten beenden, die eine DAW gerade hält.
+Besitzer sind **Weg plus Originalkanal**: ein abgezogenes Keyboard beendet
+nicht die Noten einer DAW am virtuellen Ziel, und ein Off oder
+All-Notes-Off auf MIDI-Kanal 10 nicht die Note von Kanal 1, auch wenn beide
+auf App-CH0 landen. Ein eingehendes All-Notes-Off (CC 120/123–127) löst nur
+die Noten dieses Besitzers gezielt.
 
 **Grenze, bewusst offen:** verschwindet ein Sender, der über das *virtuelle
 Ziel* schickt (DAW-Absturz mitten in einer Note), gibt es dafür kein
@@ -275,7 +308,8 @@ Package.swift
 
 **Bestehend:**
 `ChordData`, `EdgeData`, `ChordNetwork`, `NetworkParser`, `AutopilotEngine`, `SeededRNG`
-→ Bleibt unverändert. `.txt`-Netzwerke laufen weiter.
+→ `NetworkParser` ist Katalog + Ladegrenze: eingebaute Netze aus HarmonyMaps
+(R8-1c), Nutzernetze als `.txt`-Import.
 
 **v1-Netzwerkmodell (implementiert, 3.9.0):**
 ```
@@ -285,12 +319,19 @@ HarmonyLayer        id, name, relationTypes
 HarmonyMap          schemaVersion, id, name, layers, nodes, edges, layout?
 MagnetProfile       preset: strong | medium | weak  (v1: Presets)
 RelationType        V-I | ii-V | relMajMin | parallelMajMin | commonTone | tritSubst
+                    | curated (Schema 1.1: handgesetzte Nachbarschaft, neutral)
+ChordType           maj7 m7 dom7 m7b5 dim7 maj min sus4
+                    | aug aug7 sus2 mMaj7 dim add9 (Schema 1.1)
 HarmonyMapLoader    load(named:) → HarmonyMap?  |  toChordNetwork(_:layer:) → ChordNetwork
 HarmonyGraphEngine  neighbors | transitions | weightedChoice | setLayer | recordVisit
 ```
 
 Vollständige Definitionen + Implementierungsstand: `HarmonyNetwork_Spec_v1.md`.
-Parallelstrategie: JSON-Format läuft parallel zu `.txt`; kein Altcode entfernt.
+Schema 1.1 (R8-1c) = 1.0 + obige Erweiterungen; eine 1.0-Karte darf sie nicht
+nutzen (Validator `schema11FeatureIn10`). Die Explore-Karten erzeugt
+`ExploreNetworkConversion` (HarmonyAuthoring) aus den Legacy-Akkorden
+(`Tests/HarmonyAuthoringTests/LegacyNetworks`) mit neu aufgebauten Kanten:
+Theorie-Regeln + beabsichtigte Übergänge je Netz (`ExploreNetworkCatalog`).
 
 **Verfügbare HarmonyWebs (`Sources/HarmonyShared/Resources/maps/`)**
 
@@ -576,16 +617,62 @@ gainScale    = 1 / n                            [konstante Gesamtlautstärke]
 
 ## Thread-Modell
 
-| Thread | Verantwortlichkeit |
-|--------|--------------------|
-| Main Thread | SwiftUI-Updates, AppSettings-Mutationen, FlightController @Published, NoteEventQueue schreiben |
-| SceneKit Render Thread | SCNScene-Lesen, Proximity-Checks, Kamera-Sync, Trigger-Logik |
-| Audio Render Thread | NoteEventQueue lesen, VoicePool rendern, SynthVoice DSP |
-| GCController Callback Thread | Gamepad-Input-Handler |
+Stand R8-0a (21.11.2026). Jeder veränderliche Zustand hat genau einen
+Besitzer-Thread; über Thread-Grenzen gehen nur fertige Kopien oder Befehle.
 
-**Bridging Main → SceneKit:** Pending-Flags (`pendingEdgeRebuild`, `pendingNetworkReload`). SCNNode-Mutationen ausschließlich auf Render-Thread.
+| Thread | Besitzt | Liest von anderen nur |
+|--------|---------|------------------------|
+| Main | SwiftUI, `AppSettings` (einziger Schreiber), `FlightController`-@Published (HUD), `GamepadController` (Handler, Anschluss/Abzug), MIDI-Makro-Flush | `scene.nearestChordNotes` (gelockte Kopie) |
+| SceneKit-Render | `HarmonyScene` inkl. `interactionRuntime`, SceneKit-Graph, `FlightState` | `SettingsSnapshot` (eine Kopie pro Frame), `flightInput()`/`sensorInput()` des Gamepads, `RenderCommandQueue` |
+| CoreMIDI | Eingangsbuchung unter Router-Lock (`MIDIInputRouting`) | — |
+| Audio-Render | VoicePool, DSP | `NoteEventQueue` (Producer: `AudioEngine.commandQueue`) |
 
-**Bridging Main → Audio:** `NoteEventQueue` (SPSC-Ringpuffer, lock-free). Keine Allokationen, kein Swift-Concurrency, kein AppSettings-Zugriff in der Render-Closure.
+**Main → Render:**
+- Einstellungen: `AppSettings` veröffentlicht im `didSet` jeder Gruppe eine
+  `SettingsSnapshot` in den `SettingsMailbox`. `SceneKitView` ruft zu Beginn
+  jedes Frames `scene.beginFrame()` und gibt dieselbe Kopie an
+  `FlightController.update(settings:)`; Szenen-Events (CH0/CH1-Velocity,
+  Magnet-Hook) nehmen ebenfalls diese Kopie.
+- Befehle: Main reiht über die `RenderCommandQueue` (Inbox) ein
+  (Netzwechsel mit vollständiger Nutzlast, entprellter Chunk-Neuaufbau,
+  L1/R1 `melodyPresetStep`). `beginFrame()` holt die Inbox genau einmal ab,
+  **bevor** es die Einstellungskopie liest; innerhalb des Frames arbeitet die
+  Szene mit der render-lokalen `RenderCommandSchedule` (geordnet, nicht
+  fällige Befehle behalten ihren Platz, Kaskaden kommen hinten dazu).
+  Einstellungsabhängige Sofort-Neuaufbauten (Kanten) leitet `beginFrame()`
+  aus dem Vergleich zweier Kopien ab.
+- Gamepad: Handler legen Flug- und Sensorwerte gelockt ab; der Render-Thread
+  greift nie auf `GCController`/`GCMotion` zu. Flugwerte (`flightInput()`)
+  und Sensorwerte (`sensorInput()`, nur HUD) sind zwei getrennte Kopien; beim
+  Controllerwechsel kann das HUD einen Frame lang vom Flug abweichen
+  (bewusst hingenommen). Handler eines abgelösten Controllers verwerfen ihre
+  Werte. Sensor-CCs sendet nur der Motion-Handler (20 Hz).
+
+**Render → Main:** HUD per `DispatchQueue.main.async` (gebündelt im
+`FlightHUDSnapshot`), Stick-Akkordtöne als gelockte Kopie am Frame-Ende.
+
+**→ Audio:** beim internen Synth geht jeder `AudioOutput`-Aufruf über die
+serielle `AudioEngine.commandQueue` in die `NoteEventQueue`; im MIDI-Modus
+ruft `MIDIManager` direkt `MIDIReceived` auf dem Aufrufer-Thread. Alle Noten
+laufen vorher durch das Notenbuch (`NoteLedger`, ein Lock; Lock-Reihenfolge
+Frame-Lock → Router → Notenbuch → Ausgang, der Ausgang ruft nie zurück).
+Raum-Send (`SpaceSendBus`, R8-0d): eine Spur je SynthNode mit genau einem
+Schreiber (dessen Rendercallback) und einem Leser (`DeepSpaceReturnNode`).
+Samples sind über die Render-Sampelzeit adressiert; der Raum liest für
+seinen Block [t, t+n) das Fenster [t−n, t) aller Spuren — feste Latenz ein
+Block, unabhängig von Reihenfolge und Parallelität der Callbacks. Nicht
+lückenlos geschriebene Fenster sind Stille; der Schreiber überschreibt nie,
+was der Leser noch lesen kann (`readerFloor`). Vorher: vier Schreiber in
+einen Puffer, Ein-Thread-Annahme nur im Kommentar.
+
+Ring-Consumer: pro Render-Block ein Ausschnitt (`drainBatch`), Schreibstand
+vor Schnittmarke gelesen — ein nach dem Panic eingereihtes On läuft nie vor
+dem Schnitt; Arbeit je Block ≤ Kapazität + 1.
+
+**Ein Frame-Treiber:** `HarmonyScene.runFrame(driver:)` lässt nur den zuletzt
+angemeldeten `SceneKitView`-Coordinator fortschreiben und serialisiert die
+Frames (kein Überlappen beim View-Wechsel). „Neues Fenster“ ist zusätzlich
+aus dem Menü entfernt.
 
 ---
 
@@ -650,10 +737,11 @@ protocol AudioOutput: AnyObject {
     func noteOff(channel: Int, note: UInt8)
     func allNotesOff(channel: Int)
     func allNotesOff()
+    func panic(heldNotes: [NoteKey])   // Standard: allNotesOff()
     func applyFXConfig(_ cfg: ChannelFXConfig, channel: Int)
 }
 ```
-Zwei Implementierungen: `MIDIManager` (CoreMIDI) und `AudioEngine` (interner Synth).
+Noten ruft nur `NoteLedger` (R8-0b). Zwei Implementierungen: `MIDIManager` (CoreMIDI) und `AudioEngine` (interner Synth).
 Wahl einmalig beim App-Start in `AppModel.makeAudioOutput()` — kein Runtime-Switching.
 
 ### SynthParams (SynthParams.swift)
@@ -713,8 +801,11 @@ CoreMIDI-Thread
    └── Eingangsport → gewählte externe Quelle    (Hardware-Controller)
                     │
                     ▼
-            MIDIInputRouter  (Notenbuch je Weg, CC-Register)
-                    │  ruft ausschließlich AudioOutput
+            MIDIInputRouter  (Weg-Gültigkeit, CC-Register)
+                    │  bucht mit Besitzer (Weg + Originalkanal)
+                    ▼
+            NoteLedger  ◄── Szene (.scene), Gamepad (.gamepad), Panic
+                    │  einziger Noten-Aufrufer des AudioOutput
                     ▼
         .midi → MIDIManager (MIDI-Thru)   |   .internalAudio → AudioEngine
                                                      │

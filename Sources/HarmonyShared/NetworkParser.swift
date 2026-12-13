@@ -38,13 +38,16 @@ public struct NetworkDefinition {
     public let name:        String
     public let emoji:       String
     public let description: String
-    public let filename:    String   // Basis-Dateiname ohne .txt, dient auch als Save-Schlüssel
+    public let filename:    String   // Legacy-Schlüssel: Sonderaufstellung, Designer-Layouts, Nutzerdatei
     public var isCurated:   Bool
-    public var fileURL:     URL?     // nil = Bundle.module, non-nil = User-Ordner
+    public var fileURL:     URL?     // non-nil = Nutzernetz (.txt im User-Ordner)
+    /// Eingebautes Netz: HarmonyMap-Ressource (R8-1c), getrennt von `filename`.
+    public let mapID:       String?
 
     public init(index: Int, name: String, emoji: String,
                 description: String, filename: String,
-                isCurated: Bool = false, fileURL: URL? = nil) {
+                isCurated: Bool = false, fileURL: URL? = nil, mapID: String? = nil) {
+        self.mapID       = mapID
         self.index       = index
         self.name        = name
         self.emoji       = emoji
@@ -64,45 +67,45 @@ public enum NetworkParser {
     private static let builtinDefinitions: [NetworkDefinition] = [
         NetworkDefinition(index: 0, name: "Jazz",          emoji: "🎷",
                           description: "ii–V–I · Modal Interchange · Tritonussub.",
-                          filename: "network"),
+                          filename: "network", mapID: "explore-jazz"),
         NetworkDefinition(index: 1, name: "Quintenzirkel", emoji: "🎸",
                           description: "I–IV–V · Dur/Moll · Rock & Pop",
-                          filename: "network_quinten"),
+                          filename: "network_quinten", mapID: "explore-quinten"),
         NetworkDefinition(index: 2, name: "Diatonisch",    emoji: "🎼",
                           description: "Stufenharmonik · Funktionen einer Durtonart",
-                          filename: "network_diatonisch"),
+                          filename: "network_diatonisch", mapID: "explore-diatonisch"),
         NetworkDefinition(index: 3, name: "Blues",         emoji: "🎵",
                           description: "I–IV–V Dominanten · 12-Bar Blues",
-                          filename: "network_blues"),
+                          filename: "network_blues", mapID: "explore-blues"),
         NetworkDefinition(index: 4, name: "Modal",         emoji: "🌊",
                           description: "Dorian · Lydisch · Mixolydisch",
-                          filename: "network_modal"),
+                          filename: "network_modal", mapID: "explore-modal"),
         NetworkDefinition(index: 5, name: "Romantik",       emoji: "🎻",
                           description: "Terzverwandte · Chromatische Medianten",
-                          filename: "network_romantic"),
+                          filename: "network_romantic", mapID: "explore-romantik"),
         NetworkDefinition(index: 6, name: "Harm. Moll",    emoji: "🕯️",
                           description: "Leittondominante · Flamenco · Übermäßige Sekunde",
-                          filename: "network_harmonic_minor"),
+                          filename: "network_harmonic_minor", mapID: "explore-harmonisch-moll"),
         NetworkDefinition(index: 7, name: "Ganzton",       emoji: "🌀",
                           description: "Debussy · Symmetrische Skala · Kein Tonikagefühl",
-                          filename: "network_wholetone"),
+                          filename: "network_wholetone", mapID: "explore-ganzton"),
         NetworkDefinition(index: 8, name: "Status Quo",    emoji: "🤘",
                           description: "Whatever You Want",
                           filename: "network_statusquo",
-                          isCurated: true),
+                          isCurated: true, mapID: "explore-statusquo"),
         NetworkDefinition(index: 9,  name: "Coltrane",      emoji: "🌀",
                           description: "Giant Steps · Terzenpendel B–G–Eb · ii–V–I",
-                          filename: "network_coltrane"),
+                          filename: "network_coltrane", mapID: "explore-coltrane"),
         NetworkDefinition(index: 10, name: "Bach / Barock", emoji: "🎹",
                           description: "Quintfall-Sequenz · Picardische Terz · Neapolitaner",
-                          filename: "network_bach"),
+                          filename: "network_bach", mapID: "explore-bach"),
         NetworkDefinition(index: 11, name: "Steven Wilson", emoji: "🔮",
                           description: "mMaj7 · Porcupine Tree · Chromatische Medianten",
-                          filename: "network_steven_wilson"),
+                          filename: "network_steven_wilson", mapID: "explore-steven-wilson"),
         NetworkDefinition(index: 12, name: "Harmony Codex", emoji: "🪜",
                           description: "Dur→Moll→Quinte→… · 24 Akkorde · Infinite Staircase",
                           filename: "network_harmony_codex",
-                          isCurated: true),
+                          isCurated: true, mapID: "explore-harmony-codex"),
     ]
 
     // ── Benutzer-Netzwerke (User-Ordner, dynamisch) ────────────────────────
@@ -234,30 +237,73 @@ public enum NetworkParser {
 
     // MARK: – Laden
 
-    /// Lädt ein Netzwerk per Index
+    /// Lädt ein Netzwerk per Index (fehlertolerant: Index auf die Liste
+    /// begrenzt wie bisher, Demo-Netz als Ersatz). Wer wissen muss, ob es der
+    /// Ersatz ist, nimmt `loadStrict` mit `clampedIndex`.
     public static func load(index: Int) -> ChordNetwork {
-        let def = definitions[max(0, min(index, definitions.count - 1))]
+        if let network = loadStrict(index: clampedIndex(index)) { return network }
+        print("⚠️  Netz \(index) nicht ladbar – Fallback auf Demo")
+        return demo()
+    }
+
+    /// Index auf die Definitionsliste begrenzt (Altwerte aus den Einstellungen).
+    public static func clampedIndex(_ index: Int) -> Int { max(0, min(index, definitions.count - 1)) }
+
+    /// Lädt ein Netzwerk per Index oder `nil` — ohne Demo-Ersatz. Für Pfade,
+    /// die einen Fehler melden statt still etwas anderes zu zeigen (Projekt
+    /// öffnen, R8-UI-4). Ungültiger Index → `nil`.
+    public static func loadStrict(index: Int) -> ChordNetwork? {
+        guard definitions.indices.contains(index) else { return nil }
+        let def = definitions[index]
 
         // User-Netzwerk: direkt aus dem Dateisystem
         if let url = def.fileURL {
             guard let text = try? String(contentsOf: url, encoding: .utf8) else {
-                print("⚠️  Konnte \(url.lastPathComponent) nicht lesen – Fallback auf Demo")
-                return demo()
+                print("⚠️  Konnte \(url.lastPathComponent) nicht lesen")
+                return nil
             }
             print("✅  \(def.name)-Netzwerk geladen (User: \(url.lastPathComponent))")
             return parse(text)
         }
 
-        // Eingebautes Netzwerk: aus dem Bundle
-        guard
-            let url  = Bundle.module.url(forResource: def.filename, withExtension: "txt"),
-            let text = try? String(contentsOf: url, encoding: .utf8)
-        else {
-            print("⚠️  \(def.filename).txt nicht gefunden – Fallback auf Demo")
-            return demo()
+        // Eingebautes Netzwerk: HarmonyMap aus dem Bundle (R8-1c) — eine
+        // Ladegrenze für App und DesignerKit; Explore behält seine Projektion.
+        guard let map = builtinMap(for: def), let id = def.mapID,
+              let network = exploreNetwork(from: map, expectedID: id) else {
+            print("⚠️  \(def.mapID ?? def.filename) nicht ladbar")
+            return nil
         }
-        print("✅  \(def.name)-Netzwerk geladen (\(def.filename).txt)")
-        return parse(text)
+        return network
+    }
+
+    /// Projektion einer eingebauten Karte auf Explore — nur, wenn sie die
+    /// erwartete ist: passende ID, Layer `explore` vorhanden, Projektion mit
+    /// Akkorden und Kanten. Eine gültige, aber falsch zugeordnete Karte gäbe
+    /// sonst still eine leere Welt (Codex-Review R8-1c).
+    public static func exploreNetwork(from map: HarmonyMap, expectedID: String) -> ChordNetwork? {
+        guard map.id == expectedID else {
+            print("⚠️  Explore-Karte: ID '\(map.id)' statt '\(expectedID)'")
+            return nil
+        }
+        guard map.layers.contains(where: { $0.id == exploreLayer }) else {
+            print("⚠️  Explore-Karte '\(map.id)': Layer '\(exploreLayer)' fehlt")
+            return nil
+        }
+        let network = HarmonyMapLoader.toChordNetwork(map, layer: exploreLayer)
+        guard !network.chords.isEmpty, !network.edges.isEmpty else {
+            print("⚠️  Explore-Karte '\(map.id)': leere Projektion")
+            return nil
+        }
+        return network
+    }
+
+    /// Layer der eingebauten Explore-Karten.
+    public static let exploreLayer = "explore"
+
+    /// Die HarmonyMap eines eingebauten Netzes (validiert) oder nil.
+    public static func builtinMap(for def: NetworkDefinition) -> HarmonyMap? {
+        guard def.fileURL == nil, let id = def.mapID else { return nil }
+        return HarmonyMapLoader.load(named: id)
     }
 
     /// Lädt das Jazz-Standardnetzwerk
@@ -271,7 +317,11 @@ public enum NetworkParser {
         var edges: [EdgeData] = []
 
         for raw in content.components(separatedBy: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespaces)
+            // Zeilenkommentar abschneiden: `# …` ab dem ersten `#`, dem ein
+            // Leerzeichen vorausgeht oder das am Zeilenanfang steht — `#` in
+            // Akkordnamen (`F#m7`) bleibt. Vorher wurden Zahlen aus Kommentaren
+            // als Noten gelesen („Stufe 5“ → MIDI-Note 5, R8-1c).
+            let line = Self.stripComment(raw).trimmingCharacters(in: .whitespaces)
             guard !line.isEmpty, !line.hasPrefix("#") else { continue }
 
             let parts = line.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
@@ -301,6 +351,15 @@ public enum NetworkParser {
 
         print("   \(chords.count) Akkorde, \(edges.count) Verbindungen")
         return ChordNetwork(chords: chords, edges: edges)
+    }
+
+    static func stripComment(_ line: String) -> String {
+        var previous: Character = " "
+        for (i, ch) in zip(line.indices, line) {
+            if ch == "#" && previous.isWhitespace { return String(line[..<i]) }
+            previous = ch
+        }
+        return line
     }
 
     // MARK: – Fallback Demo

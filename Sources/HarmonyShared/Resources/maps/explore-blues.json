@@ -1,0 +1,824 @@
+{
+  "edges" : [
+    {
+      "directed" : true,
+      "id" : "A7->Ab7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "A7",
+      "target" : "Ab7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "B7->A7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "B7",
+      "target" : "A7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Bb7->A7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Bb7",
+      "target" : "A7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "A7->D7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "A7",
+      "target" : "D7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "D7->A7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "D7",
+      "target" : "A7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "A7->E7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A7",
+      "target" : "E7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "E7->A7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "E7",
+      "target" : "A7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "A7->G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "A7",
+      "target" : "G7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Bb7->Ab7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bb7",
+      "target" : "Ab7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Ab7->Db7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Ab7",
+      "target" : "Db7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Db7->Ab7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Db7",
+      "target" : "Ab7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Ab7->Eb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Ab7",
+      "target" : "Eb7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Eb7->Ab7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Eb7",
+      "target" : "Ab7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Ab7->G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Ab7",
+      "target" : "G7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "Ab7->Gb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Ab7",
+      "target" : "Gb7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "B7->Bb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "B7",
+      "target" : "Bb7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "C7->B7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "C7",
+      "target" : "B7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "Db7->B7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Db7",
+      "target" : "B7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "B7->E7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "B7",
+      "target" : "E7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "E7->B7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "E7",
+      "target" : "B7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "B7->Gb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "B7",
+      "target" : "Gb7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Gb7->B7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Gb7",
+      "target" : "B7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "C7->Bb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "C7",
+      "target" : "Bb7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Bb7->Eb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Bb7",
+      "target" : "Eb7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Eb7->Bb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Eb7",
+      "target" : "Bb7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Bb7->F7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bb7",
+      "target" : "F7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "F7->Bb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "F7",
+      "target" : "Bb7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "D7->C7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "D7",
+      "target" : "C7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Db7->C7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Db7",
+      "target" : "C7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "C7->F7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "C7",
+      "target" : "F7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "F7->C7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "F7",
+      "target" : "C7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "C7->G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "C7",
+      "target" : "G7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "G7->C7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "G7",
+      "target" : "C7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "D7->Db7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "D7",
+      "target" : "Db7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "E7->D7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "E7",
+      "target" : "D7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Eb7->D7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Eb7",
+      "target" : "D7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "D7->G7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "D7",
+      "target" : "G7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "G7->D7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G7",
+      "target" : "D7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Eb7->Db7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Eb7",
+      "target" : "Db7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Db7->Gb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "V-I"
+      ],
+      "source" : "Db7",
+      "target" : "Gb7",
+      "weight" : 1
+    },
+    {
+      "directed" : true,
+      "id" : "Gb7->Db7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Gb7",
+      "target" : "Db7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "E7->Eb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "E7",
+      "target" : "Eb7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "F7->E7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "F7",
+      "target" : "E7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "Gb7->E7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Gb7",
+      "target" : "E7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "F7->Eb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "F7",
+      "target" : "Eb7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "G7->F7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "G7",
+      "target" : "F7",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Gb7->F7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "Gb7",
+      "target" : "F7",
+      "weight" : 0.7
+    },
+    {
+      "directed" : true,
+      "id" : "G7->Gb7",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "tritSubst"
+      ],
+      "source" : "G7",
+      "target" : "Gb7",
+      "weight" : 0.7
+    }
+  ],
+  "id" : "explore-blues",
+  "layers" : [
+    {
+      "id" : "explore",
+      "name" : "Explore",
+      "relationTypes" : [
+        "V-I",
+        "tritSubst",
+        "curated"
+      ]
+    }
+  ],
+  "name" : "Blues",
+  "nodes" : [
+    {
+      "function" : "ambiguous",
+      "id" : "A7",
+      "midiNotes" : [
+        69,
+        73,
+        76,
+        79
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Ab7",
+      "midiNotes" : [
+        68,
+        72,
+        75,
+        78
+      ],
+      "root" : 68,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "B7",
+      "midiNotes" : [
+        71,
+        75,
+        78,
+        81
+      ],
+      "root" : 71,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bb7",
+      "midiNotes" : [
+        70,
+        74,
+        77,
+        80
+      ],
+      "root" : 70,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "C7",
+      "midiNotes" : [
+        60,
+        64,
+        67,
+        70
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "D7",
+      "midiNotes" : [
+        62,
+        66,
+        69,
+        72
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Db7",
+      "midiNotes" : [
+        61,
+        65,
+        68,
+        71
+      ],
+      "root" : 61,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "E7",
+      "midiNotes" : [
+        64,
+        68,
+        71,
+        74
+      ],
+      "root" : 64,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Eb7",
+      "midiNotes" : [
+        63,
+        67,
+        70,
+        73
+      ],
+      "root" : 63,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "F7",
+      "midiNotes" : [
+        65,
+        69,
+        72,
+        75
+      ],
+      "root" : 65,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "G7",
+      "midiNotes" : [
+        67,
+        71,
+        74,
+        77
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Gb7",
+      "midiNotes" : [
+        66,
+        70,
+        73,
+        76
+      ],
+      "root" : 66,
+      "tags" : [
+
+      ],
+      "type" : "dom7"
+    }
+  ],
+  "schemaVersion" : "1.1"
+}

@@ -421,6 +421,7 @@ final class DesignerViewModel: ObservableObject {
                                           edges: legacyEdges,
                                           size:  size)
                 await MainActor.run {
+                    guard self.isActive else { return }   // Fenster inzwischen zu (R8-1d)
                     self.nodes         = settled
                     self.isLayoutReady = true
                     if !self.editMode { self.startGameLoop() }
@@ -559,6 +560,7 @@ final class DesignerViewModel: ObservableObject {
                 guard let self else { return }
                 let settled = forceLayout(nodes: await self.nodes, edges: layoutEdges, size: size)
                 await MainActor.run {
+                    guard self.isActive else { return }   // Fenster inzwischen zu (R8-1d)
                     self.nodes         = settled
                     self.isLayoutReady = true
                     // Kein startGameLoop() — Web-/Dokumentmodus ist reine Ansicht, kein Spieler-Cursor
@@ -1361,6 +1363,7 @@ final class DesignerViewModel: ObservableObject {
     // MARK: – Game Loop
 
     func startGameLoop() {
+        guard isActive else { return }
         gameLoopTimer?.invalidate()
         if playerPosition == .zero {
             playerPosition = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
@@ -1372,6 +1375,22 @@ final class DesignerViewModel: ObservableObject {
     }
 
     func stopGameLoop() { gameLoopTimer?.invalidate(); gameLoopTimer = nil }
+
+    /// Canvas geschlossen (R8-1d): Game-Loop aus, Gamepad-Callbacks abmelden,
+    /// späte Layout-Fertigstellungen und Eingaben verwerfen. Danach
+    /// `MIDIManager.endSession()` (Clock aus, Noten lösen).
+    private(set) var isActive = true
+
+    func deactivate() {
+        isActive = false
+        stopGameLoop()
+        let gp = DesignerGamepad.shared
+        gp.onChordTone = nil; gp.onNetworkPrev = nil; gp.onNetworkNext = nil
+        gp.onAllNotesOff = nil; gp.onToggleHelp = nil
+        gp.onButtonA = nil; gp.onButtonB = nil; gp.onButtonX = nil; gp.onL1 = nil; gp.onR1 = nil
+        gp.onDisconnected = nil
+        gamepadSetUp = false
+    }
 
     @MainActor private func tick() {
         let dt:  CGFloat = 1.0 / 60.0
@@ -1560,15 +1579,34 @@ final class DesignerViewModel: ObservableObject {
 
     // MARK: – Button-Mapping ausführen
 
-    private func executeMapping(_ mapping: ButtonMapping, pressed: Bool) {
+    private func mapping(for id: DesignerNoteBook.ButtonID) -> ButtonMapping {
+        switch id {
+        case .a: return mappingA
+        case .b: return mappingB
+        case .x: return mappingX
+        case .l1: return mappingL1
+        case .r1: return mappingR1
+        }
+    }
+
+    /// Release zuerst und unabhängig vom aktuellen Mapping; Press wertet das
+    /// Mapping aus, sofern er aus der aktuellen Controller-Epoche stammt.
+    func handleButton(_ id: DesignerNoteBook.ButtonID, pressed: Bool, epoch: Int) {
+        guard pressed else { MIDIManager.shared.buttonReleased(id, epoch: epoch); return }
+        guard isActive, DesignerGamepad.shared.connectionEpoch == epoch else { return }
+        executeMapping(mapping(for: id), pressed: true, button: id, epoch: epoch)
+    }
+
+    private func executeMapping(_ mapping: ButtonMapping, pressed: Bool,
+                                button: DesignerNoteBook.ButtonID, epoch: Int) {
         switch mapping.kind {
         case .off: break
         case .note:
-            let ch  = UInt8(mapping.channel & 0x0F)
-            let st  = pressed ? UInt8(0x90 | ch) : UInt8(0x80 | ch)
-            let n   = UInt8(max(0, min(127, mapping.number)))
-            let vel = pressed ? UInt8(max(1, min(127, mapping.value))) : 0
-            MIDIManager.shared.sendRaw(st, n, vel)
+            if pressed {
+                MIDIManager.shared.buttonNotePressed(button, channel: mapping.channel,
+                                                     note: mapping.number, velocity: mapping.value,
+                                                     epoch: epoch)
+            }
         case .cc:
             if pressed { MIDIManager.shared.sendCC(channel: mapping.channel,
                                                     cc: mapping.number, value: mapping.value) }
@@ -1598,8 +1636,9 @@ final class DesignerViewModel: ObservableObject {
     private func setupGamepadCallbacks() {
         let gp = DesignerGamepad.shared
 
-        gp.onChordTone = { [weak self] sector, velocity in
+        gp.onChordTone = { [weak self] sector, velocity, epoch in
             Task { @MainActor [weak self] in
+                guard DesignerGamepad.shared.connectionEpoch == epoch else { return }
                 guard let s = self,
                       let id   = s.activeChordId,
                       let node = s.nodes.first(where: { $0.id == id }),
@@ -1628,21 +1667,16 @@ final class DesignerViewModel: ObservableObject {
             Task { @MainActor [weak self] in self?.showHelp.toggle() }
         }
 
-        // Frei belegbare Tasten
-        gp.onButtonA = { [weak self] pressed in
-            Task { @MainActor [weak self] in self?.executeMapping(self?.mappingA ?? ButtonMapping(), pressed: pressed) }
-        }
-        gp.onButtonB = { [weak self] pressed in
-            Task { @MainActor [weak self] in self?.executeMapping(self?.mappingB ?? ButtonMapping(), pressed: pressed) }
-        }
-        gp.onButtonX = { [weak self] pressed in
-            Task { @MainActor [weak self] in self?.executeMapping(self?.mappingX ?? ButtonMapping(), pressed: pressed) }
-        }
-        gp.onL1 = { [weak self] pressed in
-            Task { @MainActor [weak self] in self?.executeMapping(self?.mappingL1 ?? ButtonMapping(), pressed: pressed) }
-        }
-        gp.onR1 = { [weak self] pressed in
-            Task { @MainActor [weak self] in self?.executeMapping(self?.mappingR1 ?? ButtonMapping(), pressed: pressed) }
+        // Frei belegbare Tasten — Release löst, was der Press angeschlagen
+        // hat (feste Button-ID, nicht das aktuelle Mapping); Anschläge aus
+        // einer alten Controller-Epoche werden verworfen (R8-1d).
+        gp.onButtonA = { [weak self] pressed, epoch in Task { @MainActor [weak self] in self?.handleButton(.a, pressed: pressed, epoch: epoch) } }
+        gp.onButtonB = { [weak self] pressed, epoch in Task { @MainActor [weak self] in self?.handleButton(.b, pressed: pressed, epoch: epoch) } }
+        gp.onButtonX = { [weak self] pressed, epoch in Task { @MainActor [weak self] in self?.handleButton(.x, pressed: pressed, epoch: epoch) } }
+        gp.onL1 = { [weak self] pressed, epoch in Task { @MainActor [weak self] in self?.handleButton(.l1, pressed: pressed, epoch: epoch) } }
+        gp.onR1 = { [weak self] pressed, epoch in Task { @MainActor [weak self] in self?.handleButton(.r1, pressed: pressed, epoch: epoch) } }
+        gp.onDisconnected = { endedEpoch in
+            Task { @MainActor in MIDIManager.shared.releaseButtons(endingEpoch: endedEpoch) }
         }
     }
 }

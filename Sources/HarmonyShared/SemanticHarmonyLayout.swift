@@ -86,6 +86,13 @@ public enum SemanticHarmonyLayout {
         case .dom7: return -12
         case .m7b5: return -24
         case .dim7: return -30
+        // Schema 1.1 — eingereiht nach derselben Hell/Dunkel-Staffelung
+        case .add9:  return  16
+        case .sus2:  return  -4
+        case .aug:   return  -8
+        case .aug7:  return -16
+        case .mMaj7: return  -2
+        case .dim:   return -28
         }
     }
 }

@@ -1,0 +1,679 @@
+{
+  "edges" : [
+    {
+      "directed" : true,
+      "id" : "A->Am",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "A",
+      "target" : "Am",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Dm->A",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Dm",
+      "target" : "A",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Ab->Abm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Ab",
+      "target" : "Abm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Cism->Ab",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cism",
+      "target" : "Ab",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Abm->Eb",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Abm",
+      "target" : "Eb",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Am->E",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Am",
+      "target" : "E",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "B->Bm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "B",
+      "target" : "Bm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Em->B",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Em",
+      "target" : "B",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Bb->Bbm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Bb",
+      "target" : "Bbm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Ebm->Bb",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Ebm",
+      "target" : "Bb",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Bbm->F",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bbm",
+      "target" : "F",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Bm->Fis",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Bm",
+      "target" : "Fis",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "C->Cm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "C",
+      "target" : "Cm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Fm->C",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Fm",
+      "target" : "C",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Cis->Cism",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Cis",
+      "target" : "Cism",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Fism->Cis",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Fism",
+      "target" : "Cis",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Cm->G",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Cm",
+      "target" : "G",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "D->Dm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "D",
+      "target" : "Dm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Gm->D",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "curated"
+      ],
+      "source" : "Gm",
+      "target" : "D",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "E->Em",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "E",
+      "target" : "Em",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Eb->Ebm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Eb",
+      "target" : "Ebm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "F->Fm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "F",
+      "target" : "Fm",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "Fis->Fism",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "Fis",
+      "target" : "Fism",
+      "weight" : 0.85
+    },
+    {
+      "directed" : true,
+      "id" : "G->Gm",
+      "layers" : [
+        "explore"
+      ],
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ],
+      "source" : "G",
+      "target" : "Gm",
+      "weight" : 0.85
+    }
+  ],
+  "id" : "explore-harmony-codex",
+  "layers" : [
+    {
+      "id" : "explore",
+      "name" : "Explore",
+      "relationTypes" : [
+        "parallelMajMin",
+        "curated"
+      ]
+    }
+  ],
+  "name" : "Harmony Codex",
+  "nodes" : [
+    {
+      "function" : "ambiguous",
+      "id" : "A",
+      "midiNotes" : [
+        69,
+        73,
+        76
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Ab",
+      "midiNotes" : [
+        68,
+        72,
+        75
+      ],
+      "root" : 68,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Abm",
+      "midiNotes" : [
+        68,
+        71,
+        75
+      ],
+      "root" : 68,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Am",
+      "midiNotes" : [
+        69,
+        72,
+        76
+      ],
+      "root" : 69,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "B",
+      "midiNotes" : [
+        59,
+        63,
+        66
+      ],
+      "root" : 59,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bb",
+      "midiNotes" : [
+        70,
+        74,
+        77
+      ],
+      "root" : 70,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bbm",
+      "midiNotes" : [
+        70,
+        73,
+        77
+      ],
+      "root" : 70,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Bm",
+      "midiNotes" : [
+        59,
+        62,
+        66
+      ],
+      "root" : 59,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "C",
+      "midiNotes" : [
+        60,
+        64,
+        67
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Cis",
+      "midiNotes" : [
+        61,
+        65,
+        68
+      ],
+      "root" : 61,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Cism",
+      "midiNotes" : [
+        61,
+        64,
+        68
+      ],
+      "root" : 61,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Cm",
+      "midiNotes" : [
+        60,
+        63,
+        67
+      ],
+      "root" : 60,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "D",
+      "midiNotes" : [
+        62,
+        66,
+        69
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Dm",
+      "midiNotes" : [
+        62,
+        65,
+        69
+      ],
+      "root" : 62,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "E",
+      "midiNotes" : [
+        64,
+        68,
+        71
+      ],
+      "root" : 64,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Eb",
+      "midiNotes" : [
+        63,
+        67,
+        70
+      ],
+      "root" : 63,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Ebm",
+      "midiNotes" : [
+        63,
+        66,
+        70
+      ],
+      "root" : 63,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Em",
+      "midiNotes" : [
+        64,
+        67,
+        71
+      ],
+      "root" : 64,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "F",
+      "midiNotes" : [
+        65,
+        69,
+        72
+      ],
+      "root" : 65,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Fis",
+      "midiNotes" : [
+        66,
+        70,
+        73
+      ],
+      "root" : 66,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Fism",
+      "midiNotes" : [
+        66,
+        69,
+        73
+      ],
+      "root" : 66,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Fm",
+      "midiNotes" : [
+        65,
+        68,
+        72
+      ],
+      "root" : 65,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "G",
+      "midiNotes" : [
+        67,
+        71,
+        74
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "maj"
+    },
+    {
+      "function" : "ambiguous",
+      "id" : "Gm",
+      "midiNotes" : [
+        67,
+        70,
+        74
+      ],
+      "root" : 67,
+      "tags" : [
+
+      ],
+      "type" : "min"
+    }
+  ],
+  "schemaVersion" : "1.1"
+}

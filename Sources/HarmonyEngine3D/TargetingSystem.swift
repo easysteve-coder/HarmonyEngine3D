@@ -9,6 +9,21 @@ struct ScreenTarget: Identifiable {
     var screenPos:         CGPoint
     var distance:          Float
     var isAutopilotTarget: Bool
+    /// Name im Overlay zeigen — nicht, wenn das Objekt ihn selbst trägt
+    /// (Klangkugel, Stephan 21.11.2026).
+    var showsName: Bool = true
+}
+
+// MARK: – TargetSelection
+//
+// Angepeilt ist genau ein Akkord (Stephan 21.11.2026: „es kann doch immer nur
+// ein Akkord angepeilt werden“): das Ziel des Autopiloten, sonst der nächste
+// sichtbare — derselbe, auf den der Harmonie-Magnet zieht.
+
+enum TargetSelection {
+    static func primary(_ targets: [ScreenTarget]) -> ScreenTarget? {
+        targets.first(where: \.isAutopilotTarget) ?? targets.min { $0.distance < $1.distance }
+    }
 }
 
 // MARK: – TargetingOverlayModel
@@ -175,7 +190,8 @@ private struct TargetReticle: View {
                     .shadow(color: color, radius: glowRadius * 0.5)
             }
 
-            // ── Akkordname ────────────────────────────────────────────────
+            // ── Akkordname (entfällt, wenn das Objekt ihn selbst trägt) ───
+            if target.showsName {
             Text(target.name)
                 .font(.system(size: max(11, min(fontSize, screenWidth * 0.08)),  // min 11 pt, max ~8 % Breite
                               weight: .semibold, design: .monospaced))
@@ -183,6 +199,7 @@ private struct TargetReticle: View {
                 .shadow(color: color.opacity(0.85), radius: glowRadius * 0.6)
                 .fixedSize()
                 .offset(y: labelOffset)
+            }
         }
         .opacity(opacity)
     }
